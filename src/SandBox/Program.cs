@@ -18,7 +18,7 @@ using var app = EngineHost.Start(
         RenderPipeline = new BuiltInPipeline(),
     }
 );
-Log.Info($"Will Stopping after {frames} frames.");
+Log.Info($"Will Stopping after {frames} frames(0 means will not auto exit).");
 
 // Explicit content paths: startup already imported and cataloged them, so these are plain loads.
 string[] textures = ["Assets/Image.png", "Assets/hakiri.png"];
@@ -26,13 +26,14 @@ int loaded = 0;
 foreach (string texturePath in textures)
 {
     try
-    {
+    {   
+        //这里本质同步加载，不过也正好测试异步API，不过之后需要拆分掉Runtime导入作为资产和Editor导入作为序列化资产对象的入口
         await Assets.LoadAsync<Texture>(texturePath);
         loaded++;
     }
     catch (Exception error)
     {
-        // A missing or invalid texture must not stop the engine: the pipeline falls back to the DEBUG triangle.
+        // A missing or invalid texture must not stop the engine.
         Log.Exception(error);
     }
 }

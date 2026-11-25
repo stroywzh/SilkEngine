@@ -51,9 +51,9 @@ internal sealed class TextureSidecar : AssetSidecarBase
         string artifact =
             Artifact is { } value ? $"{Shorten(value.Hash)}({value.Length} B)" : "none";
 
-        return $"{AssetType} '{Source}' {Width}x{Height} {Format} {ColorSpace} mip={MipCount} "
-            + $"guid={Guid} artifact={artifact} importer={Importer}/{ImporterVersion} "
-            + $"schema={SchemaVersion} sourceHash={Shorten(SourceHash)} settingsHash={Shorten(ImportSettingsHash)}";
+        return $"[{AssetType}] Info: \n -Source='{Source}' \n -Resolution={Width}x{Height} \n -Format={Format} \n -ColorSpace={ColorSpace} \n -Mip={MipCount}"
+            + $"\n -Guid={Guid} \n -Artifact={artifact} \n -Importer={Importer}/ver:{ImporterVersion} "
+            + $"\n -schema={SchemaVersion} \n -SourceHash={Shorten(SourceHash)} \n -SettingsHash={Shorten(ImportSettingsHash)}";
     }
 
     private static string Shorten(string value) =>

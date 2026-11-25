@@ -154,6 +154,6 @@ internal static class AssetScanner
             return;
         }
 
-        Log.Info($"Import {state} [{type}] '{asset.SourcePath}' in {duration}: {details}");
+        Log.Info($"Import {state} [{type}] '{asset.SourcePath}' in {duration}: \n{details}");
     }
 }
