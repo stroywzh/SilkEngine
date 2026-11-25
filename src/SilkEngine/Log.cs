@@ -223,11 +223,54 @@ public static class Log
         ApplyAppenders(CreateConsoleAppender());
     }
 
-    private static ConsoleAppender CreateConsoleAppender()
+    private static IAppender CreateConsoleAppender()
     {
-        var appender = new ConsoleAppender { Layout = s_layout };
-        appender.ActivateOptions();
-        return appender;
+        if (Console.IsOutputRedirected)
+        {
+            var plain = new ConsoleAppender { Layout = s_layout };
+            plain.ActivateOptions();
+            return plain;
+        }
+
+        // tML-style severity colors on a real terminal; redirected output stays plain so tooling can parse it.
+        var colored = new ColoredConsoleAppender { Layout = s_layout };
+        colored.AddMapping(
+            new ColoredConsoleAppender.LevelColors
+            {
+                Level = Level.Debug,
+                ForeColor = ColoredConsoleAppender.Colors.Cyan,
+            }
+        );
+        colored.AddMapping(
+            new ColoredConsoleAppender.LevelColors
+            {
+                Level = Level.Info,
+                ForeColor = ColoredConsoleAppender.Colors.White,
+            }
+        );
+        colored.AddMapping(
+            new ColoredConsoleAppender.LevelColors
+            {
+                Level = Level.Warn,
+                ForeColor = ColoredConsoleAppender.Colors.Yellow,
+            }
+        );
+        colored.AddMapping(
+            new ColoredConsoleAppender.LevelColors
+            {
+                Level = Level.Error,
+                ForeColor = ColoredConsoleAppender.Colors.Red,
+            }
+        );
+        colored.AddMapping(
+            new ColoredConsoleAppender.LevelColors
+            {
+                Level = Level.Fatal,
+                ForeColor = ColoredConsoleAppender.Colors.Red | ColoredConsoleAppender.Colors.HighIntensity,
+            }
+        );
+        colored.ActivateOptions();
+        return colored;
     }
 
     private static void ApplyAppenders(params IAppender[] appenders)

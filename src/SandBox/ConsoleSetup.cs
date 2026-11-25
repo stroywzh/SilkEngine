@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using SilkEngine;
 
 namespace SandBox;
 
@@ -28,25 +29,48 @@ internal static class ConsoleSetup
     private const uint OpenExisting = 3;
 
     /// <summary>
-    /// Prepares the console for the sample: allocates one when missing, switches it to UTF-8, sets the
-    /// window title and disables quick edit.
+    /// Prepares the console for the sample, starts the log4net sinks and writes the tML-style host banner.
     /// </summary>
-    /// <returns>Short human-readable state for the host banner (never throws).</returns>
-    internal static string Initialize()
+    internal static void Initialize()
     {
+        Thread.CurrentThread.Name ??= "Host";
+
         var state = new List<string>(5);
 
         if (!OperatingSystem.IsWindows())
         {
             state.Add("non-Windows console (quick-edit patch skipped)");
-            return string.Join("; ", state);
+        }
+        else
+        {
+            EnsureConsole(state);
+            SetEncodingAndTitle(state);
+            state.Add(ApplyQuickEditOff());
         }
 
-        EnsureConsole(state);
-        SetEncodingAndTitle(state);
-        state.Add(ApplyQuickEditOff());
+        StartLogging(state);
+    }
 
-        return string.Join("; ", state);
+    private static void StartLogging(IReadOnlyList<string> state)
+    {
+        string? logFile = null;
+        try
+        {
+            logFile = Log.EnableFileLog();
+        }
+        catch (Exception error)
+        {
+            Log.Error($"File logging unavailable: {error.Message}");
+        }
+
+        Log.Info("------------------------------------------------------------");
+        Log.Info("SilkEngine SandBox");
+        Log.Info($"OS: {RuntimeInformation.OSDescription} ({RuntimeInformation.OSArchitecture})");
+        Log.Info($".NET: {RuntimeInformation.FrameworkDescription}");
+        Log.Info($"console: {string.Join("; ", state)}");
+        if (logFile is not null)
+            Log.Info($"log file: {logFile}");
+        Log.Info("------------------------------------------------------------");
     }
 
     /// <summary>

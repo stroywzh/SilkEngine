@@ -3,22 +3,8 @@ using SilkEngine;
 using SilkEngine.Asset;
 using SilkEngine.Rendering.BuiltIn;
 
-// Console first: everything below (banner, file log, engine output) depends on a usable console.
-string consoleState = ConsoleSetup.Initialize();
-
-string? logFile = null;
-try
-{
-    // Console and file receive the same records: the console keeps the run visible, the file keeps
-    // it durable.
-    logFile = Log.EnableFileLog();
-}
-catch (Exception error)
-{
-    Log.Error($"File logging unavailable: {error.Message}");
-}
-
-Log.Info($"console: {consoleState}");
+// Console and log4net sinks come first: everything below depends on a usable console and file log.
+ConsoleSetup.Initialize();
 
 // The host owns content startup (scan/import/catalog) and every engine thread; Program only supplies
 // the rendering configuration and asks for textures.
@@ -53,15 +39,7 @@ foreach (string texturePath in texturePaths)
 
 Log.Info($"Loaded {loaded}/{texturePaths.Length} texture(s).");
 
-try
-{
-    app.Run();
-}
-finally
-{
-    if (logFile is not null)
-        Log.Info($"log file: {logFile}");
-}
+app.Run();
 Log.Info($"Stopped at:{Time.FrameIndex}");
 return 0;
 
