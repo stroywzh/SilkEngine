@@ -1,44 +1,58 @@
 <Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
 
-  <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-
-    <!-- Emit generated sources into obj (never compiled twice). After the build they are mirrored
+        <!-- Emit generated sources into obj (never compiled twice). After the build they are mirrored
          to <repo>/Generated for review; that folder is outside every project directory, so no
          compile glob or IDE project model can pick the copies up. -->
-    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
-    <CompilerGeneratedFilesOutputPath>$(BaseIntermediateOutputPath)generated</CompilerGeneratedFilesOutputPath>
-  </PropertyGroup>
-
-  <ItemGroup>
-    <ProjectReference Include="..\SilkEngine.SourceGen\SilkEngine.SourceGen.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
-  </ItemGroup>
-
-  <!-- 仅开发期导入工具、数据面与测试可访问内部实现（JsonCodec、PNG 解码器）；业务程序集不开放。 -->
-  <ItemGroup>
-    <InternalsVisibleTo Include="SilkEngine.Asset" />
-    <InternalsVisibleTo Include="SilkEngine.Asset.Tests" />
-  </ItemGroup>
-  <ItemGroup>
-    <PackageReference Include="log4net" Version="3.6.0" />
-  </ItemGroup>
-
-  <!-- Mirror the emitted sources to <repo>/Generated for inspection. The location is deliberately
-       outside src/, so a stale or double-included copy can never produce a second
-       RenderCommandExtensions type (CS0121). -->
-  <Target Name="MirrorGeneratedSourcesForReview" AfterTargets="Build" Condition="Exists('$(CompilerGeneratedFilesOutputPath)')">
-    <PropertyGroup>
-      <_ReviewOutputDirectory>$(MSBuildProjectDirectory)/../../Generated</_ReviewOutputDirectory>
+        <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+        <CompilerGeneratedFilesOutputPath>$(BaseIntermediateOutputPath)generated</CompilerGeneratedFilesOutputPath>
     </PropertyGroup>
 
     <ItemGroup>
-      <_GeneratedSourceForReview Include="$(CompilerGeneratedFilesOutputPath)/**/*.cs" />
+        <ProjectReference
+            Include="..\SilkEngine.SourceGen\SilkEngine.SourceGen.csproj"
+            OutputItemType="Analyzer"
+            ReferenceOutputAssembly="false"
+        />
     </ItemGroup>
 
-    <RemoveDir Directories="$(_ReviewOutputDirectory)" Condition="'@(_GeneratedSourceForReview)' != ''" />
-    <Copy SourceFiles="@(_GeneratedSourceForReview)" DestinationFolder="$(_ReviewOutputDirectory)" SkipUnchangedFiles="true" Condition="'@(_GeneratedSourceForReview)' != ''" />
-  </Target>
+    <!-- 仅开发期导入工具、数据面与测试可访问内部实现（JsonCodec、PNG 解码器）；业务程序集不开放。 -->
+    <ItemGroup>
+        <InternalsVisibleTo Include="SilkEngine.Asset" />
+        <InternalsVisibleTo Include="SilkEngine.Asset.Tests" />
+    </ItemGroup>
+    <ItemGroup>
+        <PackageReference Include="log4net" Version="3.6.0" />
+    </ItemGroup>
 
+    <!-- Mirror the emitted sources to <repo>/Generated for inspection. The location is deliberately
+       outside src/, so a stale or double-included copy can never produce a second
+       RenderCommandExtensions type (CS0121). -->
+    <Target
+        Name="MirrorGeneratedSourcesForReview"
+        AfterTargets="Build"
+        Condition="Exists('$(CompilerGeneratedFilesOutputPath)')"
+    >
+        <PropertyGroup>
+            <_ReviewOutputDirectory>$(MSBuildProjectDirectory)/../../Generated</_ReviewOutputDirectory>
+        </PropertyGroup>
+
+        <ItemGroup>
+            <_GeneratedSourceForReview Include="$(CompilerGeneratedFilesOutputPath)/**/*.cs" />
+        </ItemGroup>
+
+        <RemoveDir
+            Directories="$(_ReviewOutputDirectory)"
+            Condition="'@(_GeneratedSourceForReview)' != ''"
+        />
+        <Copy
+            SourceFiles="@(_GeneratedSourceForReview)"
+            DestinationFolder="$(_ReviewOutputDirectory)"
+            SkipUnchangedFiles="true"
+            Condition="'@(_GeneratedSourceForReview)' != ''"
+        />
+    </Target>
 </Project>

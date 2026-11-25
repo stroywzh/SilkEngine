@@ -11,8 +11,13 @@ namespace SilkEngine;
 /// <c>Assets</c> folder under it (falling back to the working directory when the output has no assets).</remarks>
 public sealed class EngineOptions
 {
-    /// <summary>Number of frames <see cref="EngineApp.Run"/> waits for before returning.</summary>
-    public ulong Frames { get; init; } = 180;
+    /// <summary>
+    /// Number of frames <see cref="EngineApp.Run"/> waits for before returning.
+    /// <br/> less than 0 - invalid;
+    /// <br/> 0 - longtime;
+    /// <br/> bigger than 0 - exit after meet value;
+    /// </summary>
+    public ulong Frames { get; init; } = 0;
 
     /// <summary>Whether a failed content bootstrap stops startup (<see cref="AssetStartupMode.Strict"/>)
     /// or is only logged (<see cref="AssetStartupMode.BestEffort"/>).</summary>
@@ -139,21 +144,28 @@ public sealed class EngineApp : IDisposable
     /// <summary>Waits until the main loop has processed <see cref="EngineOptions.Frames"/> frames or stopped.</summary>
     public void Run()
     {
-        if (_frames == 0)
-            return;
-
-        while (Time.FrameIndex < _frames && _mainLoop.IsAlive)
+        if (_frames > 0)
         {
-            SpinWait.SpinUntil(() => Time.FrameIndex >= _frames || !_mainLoop.IsAlive, 10);
-        }
+            while (Time.FrameIndex < _frames && _mainLoop.IsAlive)
+            {
+                SpinWait.SpinUntil(() => Time.FrameIndex >= _frames || !_mainLoop.IsAlive, 10);
+            }
 
-        if (Time.FrameIndex >= _frames)
-        {
-            Log.Info($"Reached frame {Time.FrameIndex}.");
+            if (Time.FrameIndex >= _frames)
+            {
+                Log.Info($"Reached frame {Time.FrameIndex}.");
+            }
+            else
+            {
+                Log.Error($"Main loop stopped after frame {Time.FrameIndex} (wanted {_frames}).");
+            }
         }
         else
         {
-            Log.Error($"Main loop stopped after frame {Time.FrameIndex} (wanted {_frames}).");
+            while (_mainLoop.IsAlive)
+            {
+                Thread.Yield();
+            }
         }
     }
 

@@ -1,30 +1,32 @@
 <Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
 
-  <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-
-    <!-- REN-N-01: the backend assembly now hosts generated command code (its own table/recorder);
+        <!-- REN-N-01: the backend assembly now hosts generated command code (its own table/recorder);
          emit it under obj/generated so the "declare a command in a backend" path stays inspectable. -->
-    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
-    <CompilerGeneratedFilesOutputPath>$(BaseIntermediateOutputPath)generated</CompilerGeneratedFilesOutputPath>
-  </PropertyGroup>
+        <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+        <CompilerGeneratedFilesOutputPath>$(BaseIntermediateOutputPath)generated</CompilerGeneratedFilesOutputPath>
+    </PropertyGroup>
 
-  <ItemGroup>
-    <ProjectReference Include="..\SilkEngine\SilkEngine.csproj" />
-  </ItemGroup>
+    <ItemGroup>
+        <ProjectReference Include="..\SilkEngine\SilkEngine.csproj" />
+    </ItemGroup>
 
-  <!-- PR-A: the same analyzer assembly is attached to both runtime projects. Generators must emit
+    <!-- PR-A: the same analyzer assembly is attached to both runtime projects. Generators must emit
        no files and report no diagnostics when their inputs are absent (B6). -->
-  <ItemGroup>
-    <ProjectReference Include="..\SilkEngine.SourceGen\SilkEngine.SourceGen.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
-  </ItemGroup>
+    <ItemGroup>
+        <ProjectReference
+            Include="..\SilkEngine.SourceGen\SilkEngine.SourceGen.csproj"
+            OutputItemType="Analyzer"
+            ReferenceOutputAssembly="false"
+        />
+    </ItemGroup>
 
-  <ItemGroup>
-    <PackageReference Include="Silk.NET" Version="2.23.0" />
-    <PackageReference Include="Silk.NET.Core" Version="2.23.0" />
-    <PackageReference Include="Silk.NET.OpenGL" Version="2.23.0" />
-  </ItemGroup>
-
+    <ItemGroup>
+        <PackageReference Include="Silk.NET" Version="2.23.0" />
+        <PackageReference Include="Silk.NET.Core" Version="2.23.0" />
+        <PackageReference Include="Silk.NET.OpenGL" Version="2.23.0" />
+    </ItemGroup>
 </Project>

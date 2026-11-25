@@ -21,9 +21,9 @@ using var app = EngineHost.Start(
 Log.Info($"Will Stopping after {frames} frames.");
 
 // Explicit content paths: startup already imported and cataloged them, so these are plain loads.
-string[] texturePaths = ["Assets/Image.png", "Assets/hakiri.png"];
+string[] textures = ["Assets/Image.png", "Assets/hakiri.png"];
 int loaded = 0;
-foreach (string texturePath in texturePaths)
+foreach (string texturePath in textures)
 {
     try
     {
@@ -37,15 +37,16 @@ foreach (string texturePath in texturePaths)
     }
 }
 
-Log.Info($"Loaded {loaded}/{texturePaths.Length} texture(s).");
+Log.Info($"Loaded {loaded}/{textures.Length} texture(s).");
 
 app.Run();
-Log.Info($"Stopped at:{Time.FrameIndex}");
+Log.Info($"Startup Program exit at:{Time.FrameIndex}");
 return 0;
 
 static ulong ParseFrames(string[] args)
 {
-    const ulong DefaultFrames = 5000;
+    // 0 就是长期存在直到OS层面让程序退出.
+    const ulong DefaultFrames = 0;
 
     for (int i = 0; i < args.Length - 1; i++)
     {

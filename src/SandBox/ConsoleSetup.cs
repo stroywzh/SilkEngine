@@ -66,7 +66,7 @@ internal static class ConsoleSetup
         Log.Info("------------------------------------------------------------");
         Log.Info("SilkEngine SandBox");
         Log.Info($"OS: {RuntimeInformation.OSDescription} ({RuntimeInformation.OSArchitecture})");
-        Log.Info($".NET: {RuntimeInformation.FrameworkDescription}");
+        Log.Info($".NET SDK: {RuntimeInformation.FrameworkDescription}");
         Log.Info($"console: {string.Join("; ", state)}");
         if (logFile is not null)
             Log.Info($"log file: {logFile}");
@@ -154,7 +154,9 @@ internal static class ConsoleSetup
         finally
         {
             if (consoleInput != IntPtr.Zero && consoleInput != new IntPtr(-1))
+            {
                 CloseHandle(consoleInput);
+            }
         }
     }
 
