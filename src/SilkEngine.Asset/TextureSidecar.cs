@@ -1,9 +1,9 @@
 using SilkEngine.Asset;
-using SilkEngine.AssetSystem.Content.Abstractions;
-using SilkEngine.AssetSystem.Content.Transfer;
+using SilkEngine.Core.AssetSystem.Content.Abstractions;
+using SilkEngine.Core.AssetSystem.Content.Transfer;
 using SilkEngine.Serialization.DataStructure;
 
-namespace SilkEngine.AssetSystem.Content;
+namespace SilkEngine.Core.AssetSystem.Content;
 
 /// <summary>Texture import settings (the sidecar's <c>importSettings</c> node).</summary>
 internal sealed record TextureImportSettings
@@ -55,9 +55,6 @@ internal sealed class TextureSidecar : AssetSidecarBase
             + $"\n -Guid={Guid} \n -Artifact={artifact} \n -Importer={Importer}/ver:{ImporterVersion} "
             + $"\n -schema={SchemaVersion} \n -SourceHash={Shorten(SourceHash)} \n -SettingsHash={Shorten(ImportSettingsHash)}";
     }
-
-    private static string Shorten(string value) =>
-        value.Length <= 12 ? value : value[..12] + "…";
 
     private static void Validate(TextureSidecar sidecar, string sidecarPath)
     {

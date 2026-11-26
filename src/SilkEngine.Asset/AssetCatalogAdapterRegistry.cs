@@ -1,7 +1,7 @@
 using SilkEngine.Asset;
-using SilkEngine.AssetSystem.Content.Abstractions;
+using SilkEngine.Core.AssetSystem.Content.Abstractions;
 
-namespace SilkEngine.AssetSystem.Content;
+namespace SilkEngine.Core.AssetSystem.Content;
 
 /// <summary>Maps source extensions to the adapter that can catalog them.</summary>
 internal static class AssetCatalogAdapterRegistry

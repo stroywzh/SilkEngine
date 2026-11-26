@@ -2,7 +2,7 @@ using System.Runtime.ExceptionServices;
 using SilkEngine.Asset;
 using SilkEngine.Asset.Abstractions;
 
-namespace SilkEngine.AssetSystem.Runtime;
+namespace SilkEngine.Core.AssetSystem.Runtime;
 
 internal enum AssetCommandKind : byte
 {

@@ -1,8 +1,8 @@
 using SilkEngine.Asset;
-using SilkEngine.AssetSystem.Content;
-using SilkEngine.AssetSystem.Content.Abstractions;
+using SilkEngine.Core.AssetSystem.Content;
+using SilkEngine.Core.AssetSystem.Content.Abstractions;
 
-namespace SilkEngine.AssetSystem.Content.Transfer;
+namespace SilkEngine.Core.AssetSystem.Content.Transfer;
 
 /// <summary>Reference to a content-addressed import artifact.</summary>
 internal sealed record ArtifactRef

@@ -1,7 +1,7 @@
 using SilkEngine.Asset;
-using SilkEngine.AssetSystem.Content.Abstractions;
+using SilkEngine.Core.AssetSystem.Content.Abstractions;
 
-namespace SilkEngine.AssetSystem.Content;
+namespace SilkEngine.Core.AssetSystem.Content;
 
 /// <summary>Importer for PNG texture sources.</summary>
 internal sealed class PngAssetImporter : Abstractions.IAssetImporter

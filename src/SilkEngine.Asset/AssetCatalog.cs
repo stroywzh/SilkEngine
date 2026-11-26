@@ -1,11 +1,11 @@
 using System.IO;
 using SilkEngine.Asset;
 using SilkEngine.Asset.Abstractions;
-using SilkEngine.AssetSystem.Content.Abstractions;
+using SilkEngine.Core.AssetSystem.Content.Abstractions;
 using SilkEngine.Core.IO;
 using SilkEngine.Serialization;
 
-namespace SilkEngine.AssetSystem.Content;
+namespace SilkEngine.Core.AssetSystem.Content;
 
 /// <summary>Read-only index of the project's imported assets, keyed by persistent identity and by project-relative path.</summary>
 /// <remarks>The catalog is a derived index: sidecars are authoritative and a stale or missing index is rebuilt by

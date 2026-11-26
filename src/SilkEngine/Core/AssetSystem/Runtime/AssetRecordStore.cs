@@ -3,7 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using SilkEngine.Asset;
 using SilkEngine.Asset.Abstractions;
 
-namespace SilkEngine.AssetSystem.Runtime;
+namespace SilkEngine.Core.AssetSystem.Runtime;
 
 /// <summary>
 /// Asset state with exactly one owner thread: path map, runtime records, reference counts, deferred release and the
@@ -20,10 +20,6 @@ namespace SilkEngine.AssetSystem.Runtime;
 ///
 internal sealed class AssetRecordStore
 {
-    private readonly ConcurrentQueue<AssetId> _ready;
-    private readonly ConcurrentQueue<AssetId> _released;
-    private readonly ConcurrentQueue<AssetId> _pinReleased;
-
     private readonly Dictionary<string, Entry> _byPath = new(StringComparer.Ordinal);
     private readonly Dictionary<ulong, Entry> _byId = new();
     private readonly List<AssetId> _readyBuffer = new();
@@ -42,20 +38,7 @@ internal sealed class AssetRecordStore
     private bool _dirty;
     private int _deferredCount;
 
-    internal AssetRecordStore(
-        ConcurrentQueue<AssetId> ready,
-        ConcurrentQueue<AssetId> released,
-        ConcurrentQueue<AssetId> pinReleased
-    )
-    {
-        _ready = ready ?? throw new ArgumentNullException(nameof(ready));
-        _released = released ?? throw new ArgumentNullException(nameof(released));
-        _pinReleased = pinReleased ?? throw new ArgumentNullException(nameof(pinReleased));
-    }
-
-    // /// <summary>Creates a store whose teardown notifications are dropped; tools and legacy tests only.</summary>
-    // internal AssetRecordStore(ConcurrentQueue<AssetId> ready, ConcurrentQueue<AssetId> released)
-    //     : this(ready, released, new ConcurrentQueue<AssetId>()) { }
+    internal AssetRecordStore() { }
 
     /// <summary>Number of assets whose store retention is released and that are waiting for their release window.</summary>
     internal int DeferredCount => Volatile.Read(ref _deferredCount);
@@ -354,19 +337,19 @@ internal sealed class AssetRecordStore
 
         foreach (AssetId ready in _readyBuffer)
         {
-            _ready.Enqueue(ready);
+            AssetIdStore.Ready.Enqueue(ready);
         }
         _readyBuffer.Clear();
 
         foreach (AssetId pinReleased in _pinReleasedBuffer)
         {
-            _pinReleased.Enqueue(pinReleased);
+            AssetIdStore.PinReleased.Enqueue(pinReleased);
         }
         _pinReleasedBuffer.Clear();
 
         foreach (AssetId released in _releasedBuffer)
         {
-            _released.Enqueue(released);
+            AssetIdStore.Released.Enqueue(released);
         }
         _releasedBuffer.Clear();
 

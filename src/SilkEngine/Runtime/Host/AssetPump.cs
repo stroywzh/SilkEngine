@@ -3,7 +3,7 @@ using System.Diagnostics;
 using SilkEngine.Asset;
 using SilkEngine.Asset.Abstractions;
 
-namespace SilkEngine.AssetSystem.Runtime;
+namespace SilkEngine.Core.AssetSystem.Runtime;
 
 /// <summary>Owner-thread asset work driven once per main-loop frame.</summary>
 /// <remarks>The engine main loop owns the store: this pump drains commands and decoded drafts, registers,

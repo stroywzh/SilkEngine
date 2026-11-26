@@ -1,7 +1,7 @@
 using SilkEngine.Asset;
-using SilkEngine.AssetSystem.Content.Abstractions;
+using SilkEngine.Core.AssetSystem.Content.Abstractions;
 
-namespace SilkEngine.AssetSystem.Content;
+namespace SilkEngine.Core.AssetSystem.Content;
 
 /// <summary>
 /// Base abstract class for evety AssetSidecar, only data contained.
@@ -13,4 +13,7 @@ internal abstract class AssetSidecarBase
     public abstract string AssetType { get; }
     public string Source { get; init; } = string.Empty;
     public string SourceHash { get; init; } = string.Empty;
+
+    protected static string Shorten(string value) =>
+        value.Length <= 12 ? value : value[..12] + "…";
 }

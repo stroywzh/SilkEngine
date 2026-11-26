@@ -1,8 +1,8 @@
 using SilkEngine.Asset;
-using SilkEngine.AssetSystem.Content;
+using SilkEngine.Core.AssetSystem.Content;
 using SilkEngine.Serialization;
 
-namespace SilkEngine.AssetSystem.Content.Abstractions;
+namespace SilkEngine.Core.AssetSystem.Content.Abstractions;
 
 internal interface ISidecarCodec<T>
     where T : AssetSidecarBase

@@ -1,9 +1,9 @@
 using System.Diagnostics.CodeAnalysis;
 using SilkEngine.Asset;
-using SilkEngine.AssetSystem.Content;
+using SilkEngine.Core.AssetSystem.Content;
 using SilkEngine.Core.IO;
 
-namespace SilkEngine.AssetSystem.Content.Abstractions;
+namespace SilkEngine.Core.AssetSystem.Content.Abstractions;
 
 internal interface ISidecarReader<out T>
     where T : AssetSidecarBase

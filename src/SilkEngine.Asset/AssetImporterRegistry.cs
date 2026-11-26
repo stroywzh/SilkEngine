@@ -1,7 +1,7 @@
 using SilkEngine.Asset;
-using SilkEngine.AssetSystem.Content.Abstractions;
+using SilkEngine.Core.AssetSystem.Content.Abstractions;
 
-namespace SilkEngine.AssetSystem.Content;
+namespace SilkEngine.Core.AssetSystem.Content;
 
 /// <summary>Maps source file extensions to the importer that handles them.</summary>
 /// <remarks>Importer registration is startup-only: register every importer before scanning or importing. Lookups are

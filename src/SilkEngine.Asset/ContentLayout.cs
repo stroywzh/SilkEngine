@@ -1,9 +1,9 @@
 using System.IO;
 using SilkEngine.Asset;
-using SilkEngine.AssetSystem.Content.Abstractions;
+using SilkEngine.Core.AssetSystem.Content.Abstractions;
 using SilkEngine.Core.IO;
 
-namespace SilkEngine.AssetSystem.Content;
+namespace SilkEngine.Core.AssetSystem.Content;
 
 /// <summary>Single source of truth for the project's content folders.</summary>
 /// <remarks>Catalog, artifact store, scanner and importer all receive this layout instead of deriving a

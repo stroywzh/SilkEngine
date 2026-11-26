@@ -1,5 +1,5 @@
 using SilkEngine.Asset.Abstractions;
-using SilkEngine.AssetSystem.Runtime;
+using SilkEngine.Core.AssetSystem.Runtime;
 
 namespace SilkEngine.Asset;
 

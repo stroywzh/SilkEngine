@@ -1,5 +1,5 @@
-using SilkEngine.AssetSystem.Content;
-using SilkEngine.AssetSystem.Runtime;
+using SilkEngine.Core.AssetSystem.Content;
+using SilkEngine.Core.AssetSystem.Runtime;
 
 namespace SilkEngine.Asset;
 

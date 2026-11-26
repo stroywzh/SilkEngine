@@ -1,6 +1,6 @@
 using SilkEngine.Asset;
 
-namespace SilkEngine.AssetSystem.Runtime;
+namespace SilkEngine.Core.AssetSystem.Runtime;
 
 /// <summary>One-shot startup work for the asset owner, with completion/failure handoff to the engine host.</summary>
 internal sealed class AssetBootstrapHost

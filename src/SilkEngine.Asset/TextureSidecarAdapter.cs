@@ -1,12 +1,12 @@
 using System.IO;
 using System.Text;
 using SilkEngine.Asset;
-using SilkEngine.AssetSystem.Content.Abstractions;
-using SilkEngine.AssetSystem.Runtime;
+using SilkEngine.Core.AssetSystem.Content.Abstractions;
+using SilkEngine.Core.AssetSystem.Runtime;
 using SilkEngine.Core.IO;
 using SilkEngine.Serialization;
 
-namespace SilkEngine.AssetSystem.Content;
+namespace SilkEngine.Core.AssetSystem.Content;
 
 /// <summary>Catalog adapter for texture sources: reads the schema v2 sidecar and its content-addressed artifact.</summary>
 internal sealed class TextureSidecarAdapter : IAssetCatalogAdapter

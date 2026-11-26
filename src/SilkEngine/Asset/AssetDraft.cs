@@ -9,11 +9,13 @@ namespace SilkEngine.Asset;
 /// and <see cref="Payload"/> throws once the payload was transferred.</remarks>
 internal sealed class AssetDraft : IDisposable
 {
-    private IAssetPayload? _payload;
+    private bool _isVaild = false;
+    private IAssetPayload _payload;
 
     internal AssetDraft(IAssetPayload payload)
     {
         _payload = payload;
+        _isVaild = true;
     }
 
     /// <summary>Asset factory that binds the store-issued handle.</summary>
@@ -21,13 +23,27 @@ internal sealed class AssetDraft : IDisposable
 
     /// <summary>Decoded payload; transferred to the store by <see cref="TakePayload"/>.</summary>
     public IAssetPayload Payload =>
-        _payload
-        ?? throw new InvalidOperationException("The draft payload was already transferred.");
+        _isVaild
+            ? _payload
+            : throw new InvalidOperationException("The draft payload was already transferred.");
 
     /// <summary>Transfers payload ownership; subsequent <see cref="Dispose"/> calls are no-ops.</summary>
-    internal IAssetPayload TakePayload() =>
-        Interlocked.Exchange(ref _payload, null)
-        ?? throw new InvalidOperationException("The draft payload was already transferred.");
+    internal IAssetPayload TakePayload()
+    {
+        if (_isVaild)
+        {
+            _isVaild = false;
+            return _payload;
+        }
+        throw new InvalidOperationException("The draft payload was already transferred.");
+    }
 
-    public void Dispose() => Interlocked.Exchange(ref _payload, null)?.Dispose();
+    public void Dispose()
+    {
+        if (_payload is not null)
+        {
+            _payload.Dispose();
+            _isVaild = false;
+        }
+    }
 }

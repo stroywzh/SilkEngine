@@ -1,10 +1,10 @@
 using System.Buffers.Binary;
 using System.Text;
 using SilkEngine.Asset;
-using SilkEngine.AssetSystem.Content;
-using SilkEngine.AssetSystem.Content.Abstractions;
+using SilkEngine.Core.AssetSystem.Content;
+using SilkEngine.Core.AssetSystem.Content.Abstractions;
 
-namespace SilkEngine.AssetSystem.Content.Decoding.Png;
+namespace SilkEngine.Core.AssetSystem.Content.Decoding.Png;
 
 /// <summary>One PNG chunk: 4-byte ASCII type + data (CRC excluded).</summary>
 internal readonly struct PngChunk

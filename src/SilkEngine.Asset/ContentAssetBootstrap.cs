@@ -1,9 +1,9 @@
 using System.Diagnostics;
 using SilkEngine.Asset;
-using SilkEngine.AssetSystem.Content.Abstractions;
-using SilkEngine.AssetSystem.Runtime;
+using SilkEngine.Core.AssetSystem.Content.Abstractions;
+using SilkEngine.Core.AssetSystem.Runtime;
 
-namespace SilkEngine.AssetSystem.Content;
+namespace SilkEngine.Core.AssetSystem.Content;
 
 /// <summary>Imports the project's content, builds the catalog, and attaches it to the asset system.</summary>
 /// <remarks>Runs on the main thread as the configured <see cref="IAssetBootstrap"/>: importer and catalog

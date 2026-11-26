@@ -10,7 +10,7 @@ namespace SilkEngine.Asset;
 /// dispose, <see cref="TryPeek{T}"/> and <see cref="TryTake{T}"/> return <c>false</c>.</remarks>
 internal sealed class PayloadLease : IDisposable
 {
-    private IAssetPayload? _payload;
+    private IAssetPayload _payload;
 
     private PayloadLease()
     {
@@ -47,7 +47,7 @@ internal sealed class PayloadLease : IDisposable
             return false;
 
         // The winner is the caller whose exchange saw the same payload; everyone else observes the empty slot.
-        if (!ReferenceEquals(Interlocked.CompareExchange(ref _payload, null, current), current))
+        if (!ReferenceEquals(Interlocked.CompareExchange(ref _payload!, null, current), current))
             return false;
 
         payload = current;
@@ -55,5 +55,5 @@ internal sealed class PayloadLease : IDisposable
     }
 
     /// <summary>Releases the payload if it is still owned; calling this more than once is a no-op.</summary>
-    public void Dispose() => Interlocked.Exchange(ref _payload, null)?.Dispose();
+    public void Dispose() => Interlocked.Exchange(ref _payload!, null)?.Dispose();
 }

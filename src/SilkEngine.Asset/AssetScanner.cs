@@ -1,8 +1,8 @@
 using System.Diagnostics;
 using SilkEngine.Asset;
-using SilkEngine.AssetSystem.Content.Abstractions;
+using SilkEngine.Core.AssetSystem.Content.Abstractions;
 
-namespace SilkEngine.AssetSystem.Content;
+namespace SilkEngine.Core.AssetSystem.Content;
 
 /// <summary>One source file under <c>Assets/</c> plus the importer registered for its extension.</summary>
 internal readonly record struct DiscoveredAsset(string SourcePath, IAssetImporter Importer);

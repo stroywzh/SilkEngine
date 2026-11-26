@@ -2,7 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using SilkEngine.Asset;
 using SilkEngine.Asset.Abstractions;
 
-namespace SilkEngine.AssetSystem.Runtime;
+namespace SilkEngine.Core.AssetSystem.Runtime;
 
 /// <summary>Render-side consumption of the asset pipeline; the runtime table depends on this seam, not on the bridge.</summary>
 /// <remarks>Asset identity never leaves this boundary: bindings and pipelines receive render handles instead.

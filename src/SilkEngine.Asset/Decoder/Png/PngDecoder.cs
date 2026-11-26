@@ -1,10 +1,10 @@
 using System.IO;
 using System.IO.Compression;
 using SilkEngine.Asset;
-using SilkEngine.AssetSystem.Content;
-using SilkEngine.AssetSystem.Content.Abstractions;
+using SilkEngine.Core.AssetSystem.Content;
+using SilkEngine.Core.AssetSystem.Content.Abstractions;
 
-namespace SilkEngine.AssetSystem.Content.Decoding.Png;
+namespace SilkEngine.Core.AssetSystem.Content.Decoding.Png;
 
 /// <summary>PNG decode result: size + RGBA32 pixels.</summary>
 internal sealed class PngDecodedImage

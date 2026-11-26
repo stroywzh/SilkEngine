@@ -2,7 +2,7 @@ using System.IO;
 using SilkEngine.Asset;
 using SilkEngine.Asset.Abstractions;
 
-namespace SilkEngine.AssetSystem.Runtime;
+namespace SilkEngine.Core.AssetSystem.Runtime;
 
 /// <summary>Catalog and loader resolution for load requests; owns no lifecycle or refcount state.</summary>
 /// <remarks>The catalog is attached once during startup. Loaders are frozen by <see cref="InitializeLoaders"/>

@@ -1,7 +1,7 @@
 using SilkEngine.Asset;
-using SilkEngine.AssetSystem.Content;
+using SilkEngine.Core.AssetSystem.Content;
 
-namespace SilkEngine.AssetSystem.Content.Abstractions;
+namespace SilkEngine.Core.AssetSystem.Content.Abstractions;
 
 /// <summary>Imports one source file format and writes the sidecar the catalog reads.</summary>
 internal interface IAssetImporter

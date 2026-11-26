@@ -2,7 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using SilkEngine.Asset;
 using SilkEngine.Asset.Abstractions;
 
-namespace SilkEngine.AssetSystem.Runtime;
+namespace SilkEngine.Core.AssetSystem.Runtime;
 
 /// <summary>The render side's single entry point (adapter) for consuming loaded assets.</summary>
 /// <remarks>Ready/released notifications, borrowed asset reads, one-shot payload transfer and render references
@@ -16,16 +16,14 @@ internal sealed class AssetRenderBridge : IRenderAssetSource
     private AssetRenderBridge() { }
 
     /// <inheritdoc />
-    public bool TryTakeReady(out AssetId assetId) =>
-        AssetSystemHost.Dispatcher.TryTakeReady(out assetId);
+    public bool TryTakeReady(out AssetId assetId) => AssetIdStore.TryTakeReady(out assetId);
 
     /// <inheritdoc />
-    public bool TryTakeReleased(out AssetId assetId) =>
-        AssetSystemHost.Dispatcher.TryTakeReleased(out assetId);
+    public bool TryTakeReleased(out AssetId assetId) => AssetIdStore.TryTakeReleased(out assetId);
 
     /// <inheritdoc />
     public bool TryTakePinReleased(out AssetId assetId) =>
-        AssetSystemHost.Dispatcher.TryTakePinReleased(out assetId);
+        AssetIdStore.TryTakePinReleased(out assetId);
 
     /// <inheritdoc />
     public bool TryGetRenderAsset(AssetId assetId, [MaybeNullWhen(false)] out IAsset asset)
@@ -116,5 +114,5 @@ internal sealed class AssetRenderBridge : IRenderAssetSource
 
     /// <inheritdoc />
     public int PendingReleaseCount =>
-        AssetSystemHost.Store.DeferredCount + AssetSystemHost.Dispatcher.Ready.Count;
+        AssetSystemHost.Store.DeferredCount + AssetIdStore.Ready.Count;
 }

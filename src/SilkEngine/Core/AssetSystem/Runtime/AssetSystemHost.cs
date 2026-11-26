@@ -5,7 +5,7 @@ using SilkEngine.Asset.Abstractions;
 using SilkEngine.Runtime;
 using SilkEngine.Runtime.Host;
 
-namespace SilkEngine.AssetSystem.Runtime;
+namespace SilkEngine.Core.AssetSystem.Runtime;
 
 /// <summary>Internal composition root for the asset pipeline; the public facade forwards here.</summary>
 /// <remarks>The engine main loop is the single owner of <see cref="AssetRecordStore"/>: it drains commands, registers
@@ -23,8 +23,7 @@ internal static class AssetSystemHost
 
     internal static AssetBootstrapHost Bootstrap { get; } = new();
 
-    internal static AssetRecordStore Store { get; } =
-        new(Dispatcher.Ready, Dispatcher.Released, Dispatcher.PinReleased);
+    internal static AssetRecordStore Store { get; } = new();
 
     /// <summary>The main-loop pump currently driving owner-thread work.</summary>
     internal static AssetPump Pump =>

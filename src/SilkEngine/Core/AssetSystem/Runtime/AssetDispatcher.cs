@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using SilkEngine.Asset;
 using SilkEngine.Asset.Abstractions;
 
-namespace SilkEngine.AssetSystem.Runtime;
+namespace SilkEngine.Core.AssetSystem.Runtime;
 
 /// <summary>Transport between the asset API and the main-thread asset owner.</summary>
 /// <remarks>Commands are queued in submission order and executed by <see cref="SilkEngine.Runtime.Host.MainLoop"/>
@@ -12,9 +12,6 @@ internal sealed class AssetDispatcher
 {
     private readonly ConcurrentQueue<AssetCommand> _commands = new();
     private readonly ConcurrentQueue<AssetCompletion> _completions = new();
-    private static readonly ConcurrentQueue<AssetId> _ready = new();
-    private static readonly ConcurrentQueue<AssetId> _released = new();
-    private static readonly ConcurrentQueue<AssetId> _pinReleased = new();
 
     // Set by the engine main loop from its own thread after the sync context is installed; 0 until attached.
     private int _ownerThreadId;
@@ -36,15 +33,6 @@ internal sealed class AssetDispatcher
 
     /// <summary>Unbinds the owner thread; the asset pump calls this during shutdown.</summary>
     internal void DetachOwner() => Volatile.Write(ref _ownerThreadId, 0);
-
-    /// <summary>Ready ids, owned by the store and drained by the render thread.</summary>
-    internal ConcurrentQueue<AssetId> Ready => _ready;
-
-    /// <summary>Released ids, owned by the store and drained by the render thread.</summary>
-    internal ConcurrentQueue<AssetId> Released => _released;
-
-    /// <summary>Ids whose cache pin was released while render references remain; drained by the render thread.</summary>
-    internal ConcurrentQueue<AssetId> PinReleased => _pinReleased;
 
     /// <summary>True while the calling thread is the asset store owner (the engine main loop).</summary>
     internal bool IsOwnerThread
@@ -94,12 +82,6 @@ internal sealed class AssetDispatcher
     }
 
     internal bool TryDequeueCommand(out AssetCommand command) => _commands.TryDequeue(out command);
-
-    internal bool TryTakeReady(out AssetId assetId) => _ready.TryDequeue(out assetId);
-
-    internal bool TryTakeReleased(out AssetId assetId) => _released.TryDequeue(out assetId);
-
-    internal bool TryTakePinReleased(out AssetId assetId) => _pinReleased.TryDequeue(out assetId);
 
     internal void CompleteLoaded(AssetLoadRequest request, IAsset asset)
     {

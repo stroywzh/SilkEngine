@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using SilkEngine.Asset;
 using SilkEngine.Asset.Abstractions;
-using SilkEngine.AssetSystem.Runtime;
+using SilkEngine.Core.AssetSystem.Runtime;
 using SilkEngine.Rendering.Abstraction;
 
 namespace SilkEngine.Rendering.Assets;
@@ -40,7 +40,7 @@ public sealed class RenderAssetBindingTable : IRenderResourceTable
     /// <summary>Creates the render asset binding table over the asset bridge and the built-in uploaders.</summary>
     /// TODO:这里之后也可以把这个Uploader解耦掉，这里现在是硬编码的
     public RenderAssetBindingTable()
-        : this(SilkEngine.AssetSystem.Runtime.AssetRenderBridge.Instance, new[] { new TextureUploader() }) { }
+        : this(SilkEngine.Core.AssetSystem.Runtime.AssetRenderBridge.Instance, new[] { new TextureUploader() }) { }
 
     /// <summary>Creates a table over an explicit bridge and uploader set; tests and custom compositions only.</summary>
     /// <exception cref="ArgumentException">Two uploaders register the same asset type.</exception>

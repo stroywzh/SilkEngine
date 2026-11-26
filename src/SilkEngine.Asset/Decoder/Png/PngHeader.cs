@@ -1,10 +1,10 @@
 using System.Buffers.Binary;
 using System.IO;
 using SilkEngine.Asset;
-using SilkEngine.AssetSystem.Content;
-using SilkEngine.AssetSystem.Content.Abstractions;
+using SilkEngine.Core.AssetSystem.Content;
+using SilkEngine.Core.AssetSystem.Content.Abstractions;
 
-namespace SilkEngine.AssetSystem.Content.Decoding.Png;
+namespace SilkEngine.Core.AssetSystem.Content.Decoding.Png;
 
 /// <summary>PNG IHDR header: only 8-bit, non-interlaced, compression/filter method 0 are accepted.</summary>
 internal sealed class PngHeader

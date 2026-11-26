@@ -1,10 +1,10 @@
 using System.IO;
 using SilkEngine.Asset;
-using SilkEngine.AssetSystem.Content.Abstractions;
-using SilkEngine.AssetSystem.Content.Transfer;
+using SilkEngine.Core.AssetSystem.Content.Abstractions;
+using SilkEngine.Core.AssetSystem.Content.Transfer;
 using SilkEngine.Core.IO;
 
-namespace SilkEngine.AssetSystem.Content;
+namespace SilkEngine.Core.AssetSystem.Content;
 
 /// <summary>Content-addressed store for imported payloads (<c>&lt;project&gt;/Library/artifacts</c>).</summary>
 internal static class ArtifactStore
