@@ -1,5 +1,5 @@
 using SilkEngine.Asset;
-using SilkEngine.Serialization.DataStructure;
+using SilkEngine.Asset.DataStructure;
 
 namespace SilkEngine;
 

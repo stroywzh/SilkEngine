@@ -8,33 +8,29 @@ internal enum AssetCommandKind : byte
 {
     Load = 0,
     Unload = 1,
-    ReleaseRenderRef = 2,
 }
 
-/// <summary>One queued owner-thread command: a load, a cache-pin release or a render-reference release.</summary>
+/// <summary>One queued owner-thread command: a load or a retention release.</summary>
 internal readonly struct AssetCommand
 {
-    private AssetCommand(AssetCommandKind kind, AssetLoadRequest? request, AssetId assetId)
+    private AssetCommand(AssetCommandKind kind, AssetLoadRequest? request, AssetGuid guid)
     {
         Kind = kind;
         Request = request;
-        AssetId = assetId;
+        Guid = guid;
     }
 
     internal AssetCommandKind Kind { get; }
 
     internal AssetLoadRequest? Request { get; }
 
-    internal AssetId AssetId { get; }
+    internal AssetGuid Guid { get; }
 
     internal static AssetCommand Load(AssetLoadRequest request) =>
-        new(AssetCommandKind.Load, request, AssetId.Invalid);
+        new(AssetCommandKind.Load, request, AssetGuid.Invalid);
 
-    internal static AssetCommand Unload(AssetId assetId) =>
-        new(AssetCommandKind.Unload, null, assetId);
-
-    internal static AssetCommand ReleaseRenderRef(AssetId assetId) =>
-        new(AssetCommandKind.ReleaseRenderRef, null, assetId);
+    internal static AssetCommand Unload(AssetGuid guid) =>
+        new(AssetCommandKind.Unload, null, guid);
 }
 
 /// <summary>One asynchronous or blocking load request; completion handling depends on <see cref="Blocking"/>.</summary>
@@ -45,13 +41,13 @@ internal sealed class AssetLoadRequest
 
     internal AssetLoadRequest(
         AssetLoadSource source,
-        IAssetLoader loader,
+        IAssetSerializer serializer,
         CancellationToken cancellationToken,
         bool blocking
     )
     {
         Source = source;
-        Loader = loader;
+        Serializer = serializer;
         CancellationToken = cancellationToken;
         Blocking = blocking;
         Completion = new TaskCompletionSource<IAsset>(
@@ -61,9 +57,13 @@ internal sealed class AssetLoadRequest
 
     internal AssetLoadSource Source { get; }
 
-    internal string SourcePath => Source.SourcePath;
+    /// <summary>Identity of the requested asset; requests for the same identity share one deserialize.</summary>
+    internal AssetGuid Guid => Source.Guid;
 
-    internal IAssetLoader Loader { get; }
+    /// <summary>Project-relative logical path, used for diagnostics only.</summary>
+    internal string ProjectPath => Source.ProjectPath;
+
+    internal IAssetSerializer Serializer { get; }
 
     internal CancellationToken CancellationToken { get; }
 
@@ -86,7 +86,7 @@ internal sealed class AssetLoadRequest
     internal bool ReleaseAdmission() => Interlocked.Exchange(ref _admitted, 0) == 1;
 }
 
-/// <summary>Thread-pool decode result.</summary>
+/// <summary>Thread-pool deserialize result.</summary>
 internal readonly struct DecodeResult
 {
     internal DecodeResult(

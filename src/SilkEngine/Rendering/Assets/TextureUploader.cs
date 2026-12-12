@@ -3,7 +3,8 @@ using SilkEngine.Rendering.Abstraction;
 
 namespace SilkEngine.Rendering.Assets;
 
-/// <summary>Uploads a decoded RGBA32 texture and consumes its CPU payload; runs on the render thread.</summary>
+/// <summary>Uploads a decoded RGBA32 texture; runs on the render thread.</summary>
+/// <remarks>The payload is borrowed for this call only; the binding table consumes it after the upload returns.</remarks>
 internal sealed class TextureUploader : IAssetUploader
 {
     /// <inheritdoc />
@@ -14,7 +15,6 @@ internal sealed class TextureUploader : IAssetUploader
     {
         binding = null!;
 
-        // Peek the payload and create the device texture before taking ownership of the data.
         if (!context.TryGetAsset<Texture>(out Texture texture))
             return AssetUploadResult.Failed;
 
@@ -41,15 +41,6 @@ internal sealed class TextureUploader : IAssetUploader
             Log.Exception(error);
             return AssetUploadResult.Failed;
         }
-
-        // Transfer ownership only after the device accepted the data.
-        if (!context.TryTakePayload<TexturePayload>(out TexturePayload owned))
-        {
-            context.Device.DestroyTexture(handle);
-            return AssetUploadResult.Failed;
-        }
-
-        owned.Dispose();
 
         binding = new TextureBinding { Texture = texture, Handle = handle };
         return AssetUploadResult.Uploaded;

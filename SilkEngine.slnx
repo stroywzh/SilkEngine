@@ -3,8 +3,8 @@
         <Project Path="src/SandBox/SandBox.csproj" />
         <Project Path="src/SilkEngine.SourceGen/SilkEngine.SourceGen.csproj" />
     </Folder>
-    <Folder Name="/src/SilkEngine.Asset/">
-        <Project Path="src/SilkEngine.Asset/SilkEngine.Asset.csproj" />
+    <Folder Name="/src/SilkEngine.Editor/">
+        <Project Path="src/SilkEngine.Editor/SilkEngine.Editor.csproj" />
     </Folder>
     <Folder Name="/src/SilkEngine/">
         <Project Path="src/SilkEngine.Rendering/SilkEngine.Rendering.csproj" />

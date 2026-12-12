@@ -1,31 +1,20 @@
 namespace SilkEngine.Asset;
 
-/// <summary>Reference counts of one registered asset: store retention, caller tickets and render bindings.</summary>
+/// <summary>Reference counts of one registered asset: the store retention plus caller tickets.</summary>
 /// <remarks>All counters change under one lock so the store's owner thread can decide removal atomically.
-/// A record is removable only while every counter is zero; <see cref="TryMarkRemovedIfUnused"/> latches that
-/// decision and fails when a reference arrived first. Ticket and render releases never consume the retention.
-/// The retention starts held by the store; only its unload/shutdown path releases it, and a cache hit revives
-/// it through <see cref="TryReviveRetention"/>.</remarks>
+/// A record is removable only while both counters are zero; <see cref="TryMarkRemovedIfUnused"/> latches that
+/// decision and fails when a reference arrived first. Tickets never consume the retention. The retention starts
+/// held by the store; only its unload/shutdown path releases it, and a cache hit revives it through
+/// <see cref="TryReviveRetention"/>.</remarks>
 internal sealed class AssetLifetime
 {
     private readonly object _gate = new();
     private int _retention = 1;
     private int _tickets;
-    private int _renderRefs;
     private bool _removed;
 
-    /// <summary>Total references: store retention plus caller tickets and render bindings.</summary>
+    /// <summary>Total references: store retention plus caller tickets.</summary>
     internal int TotalCount
-    {
-        get
-        {
-            lock (_gate)
-                return _retention + _tickets + _renderRefs;
-        }
-    }
-
-    /// <summary>References owned outside the render side: store retention plus caller tickets.</summary>
-    internal int NonRenderCount
     {
         get
         {
@@ -41,16 +30,6 @@ internal sealed class AssetLifetime
         {
             lock (_gate)
                 return _retention != 0;
-        }
-    }
-
-    /// <summary>Number of render-side references currently held.</summary>
-    internal int RenderRefCount
-    {
-        get
-        {
-            lock (_gate)
-                return _renderRefs;
         }
     }
 
@@ -71,19 +50,6 @@ internal sealed class AssetLifetime
         {
             lock (_gate)
                 return _removed;
-        }
-    }
-
-    /// <summary>Takes a render-side reference; fails after removal or while the record holds no reference.</summary>
-    internal bool AddRenderRefCount()
-    {
-        lock (_gate)
-        {
-            if (_removed || _retention + _tickets + _renderRefs == 0)
-                return false;
-
-            _renderRefs++;
-            return true;
         }
     }
 
@@ -139,25 +105,12 @@ internal sealed class AssetLifetime
         }
     }
 
-    /// <summary>Releases one render-side reference; fails when none is held (the other counters are never touched).</summary>
-    internal bool ReleaseRenderRef()
-    {
-        lock (_gate)
-        {
-            if (_removed || _renderRefs == 0)
-                return false;
-
-            _renderRefs--;
-            return true;
-        }
-    }
-
     /// <summary>Latches removal when every counter is zero; returns false when a reference is still held.</summary>
     internal bool TryMarkRemovedIfUnused()
     {
         lock (_gate)
         {
-            if (_removed || _retention != 0 || _tickets != 0 || _renderRefs != 0)
+            if (_removed || _retention != 0 || _tickets != 0)
                 return false;
 
             _removed = true;

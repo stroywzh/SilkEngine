@@ -1,9 +1,54 @@
+using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using System.Reflection;
 using SilkEngine.Scripting;
 
 namespace SilkEngine.Internal;
+
+/// <summary>Constructs components by CLR type, caching the compiled <c>(GameObject)</c> constructor per type.</summary>
+internal static class ComponentFactory
+{
+    private static readonly ConcurrentDictionary<Type, Func<GameObject, Component>> s_factories =
+        new();
+
+    /// <summary>Creates a component of <paramref name="type"/> bound to <paramref name="owner"/>.</summary>
+    /// <exception cref="ArgumentException"><paramref name="type"/> is not a <see cref="Component"/>.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="type"/> has no public <c>(GameObject)</c> constructor.</exception>
+    public static Component Create(GameObject owner, Type type)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        ArgumentNullException.ThrowIfNull(type);
+
+        if (!typeof(Component).IsAssignableFrom(type))
+            throw new ArgumentException(
+                $"Type '{type.FullName}' must derive from {nameof(Component)}.",
+                nameof(type)
+            );
+
+        return s_factories.GetOrAdd(type, Compile)(owner);
+    }
+
+    private static Func<GameObject, Component> Compile(Type type)
+    {
+        ConstructorInfo? constructor = type.GetConstructor(new[] { typeof(GameObject) });
+        if (constructor is null)
+        {
+            throw new InvalidOperationException(
+                $"Component {type.Name} must declare a public constructor taking a GameObject; "
+                    + "components are always created with their owning entity."
+            );
+        }
+
+        ParameterExpression owner = Expression.Parameter(typeof(GameObject), "owner");
+        return Expression
+            .Lambda<Func<GameObject, Component>>(
+                Expression.Convert(Expression.New(constructor, owner), typeof(Component)),
+                owner
+            )
+            .Compile();
+    }
+}
 
 /// <summary>
 /// Construction flow behind <see cref="GameObject.AddComponent{T}()"/>.

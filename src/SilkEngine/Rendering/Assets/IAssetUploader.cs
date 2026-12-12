@@ -1,7 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using SilkEngine.Asset;
 using SilkEngine.Asset.Abstractions;
-using SilkEngine.Core.AssetSystem.Runtime;
 using SilkEngine.Rendering.Abstraction;
 
 namespace SilkEngine.Rendering.Assets;
@@ -16,16 +15,16 @@ internal enum AssetUploadResult : byte
     Failed = 1,
 }
 
-/// <summary>One upload attempt's view of the asset and the device, without exposing asset identity.</summary>
+/// <summary>One upload attempt's view of the asset record and the device.</summary>
+/// <remarks>The payload is borrowed for the duration of the upload call only; uploaders must not retain or dispose
+/// it. The table consumes the payload once the call returns.</remarks>
 internal readonly struct AssetUploadContext
 {
-    private readonly IRenderAssetSource _source;
-    private readonly AssetId _assetId;
+    private readonly AssetView _view;
 
-    internal AssetUploadContext(IRenderAssetSource source, AssetId assetId, IRenderDevice device)
+    internal AssetUploadContext(AssetView view, IRenderDevice device)
     {
-        _source = source;
-        _assetId = assetId;
+        _view = view;
         Device = device;
     }
 
@@ -34,7 +33,7 @@ internal readonly struct AssetUploadContext
     internal bool TryGetAsset<T>([NotNullWhen(true)] out T asset)
         where T : class, IAsset
     {
-        if (_source.TryGetRenderAsset(_assetId, out IAsset? published) && published is T typed)
+        if (_view.Asset is T typed)
         {
             asset = typed;
             return true;
@@ -44,15 +43,13 @@ internal readonly struct AssetUploadContext
         return false;
     }
 
+    /// <summary>Borrows the decoded payload for this upload call; the uploader must not retain it.</summary>
     internal bool TryPeekPayload<T>(out T payload)
-        where T : class, IAssetPayload => _source.TryPeekPayload(_assetId, out payload);
-
-    internal bool TryTakePayload<T>(out T payload)
-        where T : class, IAssetPayload => _source.TryTakePayload(_assetId, out payload);
+        where T : class, IAssetPayload => _view.Payload.TryBorrow<T>(out payload);
 }
 
 /// <summary>Turns one ready asset id into a device binding; called on the render thread.</summary>
-/// <remarks>Engine-internal: the context supplies the descriptor and payload. Return
+/// <remarks>Engine-internal: the context supplies the record and payload. Return
 /// <see cref="AssetUploadResult.Failed"/> for unusable data; device contract failures must propagate.</remarks>
 internal interface IAssetUploader
 {

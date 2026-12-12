@@ -1,34 +1,80 @@
+using SilkEngine.Asset;
 using SilkEngine.Asset.Abstractions;
 using SilkEngine.Core.AssetSystem.Runtime;
 
 namespace SilkEngine;
 
-/// <summary>Business asset API: synchronous or asynchronous load by source path.</summary>
-/// <remarks>Loaded assets are cached by the engine. Callers do not release them; the engine's scene lifecycle
-/// (not yet implemented) owns cache-pin release, while the render side manages device bindings internally.</remarks>
+/// <summary>Business asset API: load by project-relative path or persistent identity.</summary>
+/// <remarks>
+/// Three ownership semantics are available:
+/// <br/> <see cref="Load{T}(string)"/> shares a cached asset and never requires the caller to release it;
+/// <br/> <see cref="LoadHandle{T}(string)"/> adds one caller ticket that the caller releases by disposing the handle;
+/// <br/> <see cref="Unload(AssetGuid)"/> releases the engine's cache retention, which keeps the asset cached while it
+/// is referenced but removes it once nothing else holds it. There is no hot reload or revision tracking.
+/// </remarks>
 public static class Assets
 {
-    /// <summary>Loads an asset synchronously; on the owner thread it decodes inline, on the host thread it
-    /// submits and blocks until the owner registers the asset.</summary>
+    /// <summary>Loads an asset by project-relative path; the engine keeps it cached.</summary>
     /// <exception cref="InvalidOperationException">The pipeline is not running/initialized, or the caller is the
     /// render thread.</exception>
-    /// <exception cref="AssetNotImportedException">The catalog has no entry for the path.</exception>
+    /// <exception cref="AssetLoadException">The asset table is unavailable or has no entry for the path.</exception>
     public static T Load<T>(string sourcePath)
         where T : IAsset => AssetSystemHost.Load<T>(sourcePath);
 
-    /// <summary>Queues an asynchronous load; the task completes on the main-thread pump.</summary>
+    /// <summary>Loads an asset by persistent identity; the engine keeps it cached.</summary>
+    /// <exception cref="AssetLoadException">The asset table is unavailable or has no entry for the identity.</exception>
+    public static T Load<T>(AssetGuid guid)
+        where T : IAsset => AssetSystemHost.Load<T>(guid);
+
+    /// <summary>Queues an asynchronous load by project-relative path.</summary>
     /// <returns>Task completed with the cached asset, or faulted/cancelled with the failure.</returns>
     public static Task<T> LoadAsync<T>(
         string sourcePath,
         CancellationToken cancellationToken = default
     )
         where T : IAsset => AssetSystemHost.LoadAsync<T>(sourcePath, cancellationToken);
-}
 
-/// <summary>Source file not imported: the sidecar next to the source is missing.</summary>
-public sealed class AssetNotImportedException : IOException
-{
-    /// <summary>Creates the exception.</summary>
-    public AssetNotImportedException(string message)
-        : base(message) { }
+    /// <summary>Queues an asynchronous load by persistent identity.</summary>
+    /// <returns>Task completed with the cached asset, or faulted/cancelled with the failure.</returns>
+    public static Task<T> LoadAsync<T>(
+        AssetGuid guid,
+        CancellationToken cancellationToken = default
+    )
+        where T : IAsset => AssetSystemHost.LoadAsync<T>(guid, cancellationToken);
+
+    /// <summary>Loads an asset and returns a caller ticket that must be disposed to release it.</summary>
+    public static AssetHandle<T> LoadHandle<T>(string sourcePath)
+        where T : IAsset => AssetSystemHost.LoadHandle<T>(sourcePath);
+
+    /// <summary>Loads an asset by identity and returns a caller ticket that must be disposed to release it.</summary>
+    public static AssetHandle<T> LoadHandle<T>(AssetGuid guid)
+        where T : IAsset => AssetSystemHost.LoadHandle<T>(guid);
+
+    /// <summary>Queues an asynchronous load and returns a caller ticket for the asset.</summary>
+    public static Task<AssetHandle<T>> LoadHandleAsync<T>(
+        string sourcePath,
+        CancellationToken cancellationToken
+    )
+        where T : IAsset => AssetSystemHost.LoadHandleAsync<T>(sourcePath, cancellationToken);
+
+    /// <summary>Queues an asynchronous load by identity and returns a caller ticket for the asset.</summary>
+    public static Task<AssetHandle<T>> LoadHandleAsync<T>(
+        AssetGuid guid,
+        CancellationToken cancellationToken
+    )
+        where T : IAsset => AssetSystemHost.LoadHandleAsync<T>(guid, cancellationToken);
+
+    /// <summary>Releases the engine's cache retention for <paramref name="asset"/>; caller tickets still keep it alive.</summary>
+    /// <returns><c>true</c> when the retention was released; <c>false</c> when it was already released or the
+    /// asset is unknown.</returns>
+    public static bool Unload(IAsset asset)
+    {
+        ArgumentNullException.ThrowIfNull(asset);
+        return AssetSystemHost.Unload(asset.Guid);
+    }
+
+    /// <summary>Releases the engine's cache retention for <paramref name="guid"/>; caller tickets still keep it alive.</summary>
+    /// <returns><c>true</c> when the retention was released; <c>false</c> when it was already released or the
+    /// identity is unknown.</returns>
+    public static bool Unload(AssetGuid guid) => AssetSystemHost.Unload(guid);
 }

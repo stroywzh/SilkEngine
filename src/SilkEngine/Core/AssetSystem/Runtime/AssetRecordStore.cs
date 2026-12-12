@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using SilkEngine.Asset;
 using SilkEngine.Asset.Abstractions;
@@ -6,25 +5,19 @@ using SilkEngine.Asset.Abstractions;
 namespace SilkEngine.Core.AssetSystem.Runtime;
 
 /// <summary>
-/// Asset state with exactly one owner thread: path map, runtime records, reference counts, deferred release and the
-/// single published view snapshot other threads observe.
+/// Asset state with exactly one owner thread: runtime records, reference counts, deferred release and the single
+/// published view snapshot other threads observe. Records are keyed by persistent asset identity.
 /// </summary>
-/// <remarks>The owner is the engine main loop. A record starts with one store retention; render-side acquisitions
-/// add references through <see cref="AssetLifetime"/>, and the record is removed only when the retention and every
-/// ticket and render reference are gone. Other threads only change counters; the owner scans them once per commit,
-/// announces a teardown through the release queue when only render references are left, and removes a record after
-/// its release window elapsed.</remarks>
-/// <br/>
-/// TODO :1 AssetStore不应该感知Render，尤其是ReleaseRenderRef，这个必须干掉，AssetStore只负责：管理Id，增添Id，等纯存储的行为
-/// TODO :2 AssetStore管理Asset的方式应该是 （GUID 转 str或者hash），别直接存path
-///
+/// <remarks>The owner is the engine main loop. A record starts with one store retention and is removed only after
+/// the retention and every caller ticket are gone. Other threads only change counters; the owner scans them once per
+/// commit, removes a record after its release window elapsed, and publishes ready/retention-released/removed
+/// notifications for other subsystems.</remarks>
 internal sealed class AssetRecordStore
 {
-    private readonly Dictionary<string, Entry> _byPath = new(StringComparer.Ordinal);
-    private readonly Dictionary<ulong, Entry> _byId = new();
-    private readonly List<AssetId> _readyBuffer = new();
-    private readonly List<AssetId> _releasedBuffer = new();
-    private readonly List<AssetId> _pinReleasedBuffer = new();
+    private readonly Dictionary<AssetGuid, Entry> _byGuid = new();
+    private readonly List<AssetGuid> _readyBuffer = new();
+    private readonly List<AssetGuid> _retentionReleasedBuffer = new();
+    private readonly List<AssetGuid> _removedBuffer = new();
 
     // Owner-thread clock used by release windows; the asset pump advances it on every pass.
     private double _elapsedMs;
@@ -32,9 +25,9 @@ internal sealed class AssetRecordStore
     // Payload leases released by a removal; disposed only after the new snapshot was published.
     private readonly List<PayloadLease> _payloadDisposals = new();
 
-    private IReadOnlyDictionary<ulong, AssetView> _snapshot = new Dictionary<ulong, AssetView>();
+    private IReadOnlyDictionary<AssetGuid, AssetView> _snapshot =
+        new Dictionary<AssetGuid, AssetView>();
 
-    private ulong _lastId;
     private bool _dirty;
     private int _deferredCount;
 
@@ -44,7 +37,7 @@ internal sealed class AssetRecordStore
     internal int DeferredCount => Volatile.Read(ref _deferredCount);
 
     /// <summary>Diagnostics: number of registered records; owner thread only.</summary>
-    internal int RecordCount => _byId.Count;
+    internal int RecordCount => _byGuid.Count;
 
     /// <summary>Diagnostics: caller tickets held across every record; owner thread only.</summary>
     internal int LiveTicketCount
@@ -52,7 +45,7 @@ internal sealed class AssetRecordStore
         get
         {
             int tickets = 0;
-            foreach (Entry entry in _byId.Values)
+            foreach (Entry entry in _byGuid.Values)
             {
                 tickets += entry.Lifetime.TicketCount;
             }
@@ -70,12 +63,12 @@ internal sealed class AssetRecordStore
         _elapsedMs += deltaSeconds * 1000.0;
     }
 
-    // Owner thread: reuse a cached asset. A normal cache hit does not add a reference; a record whose retention
-    // was released or whose release window started is revived by taking the retention back.
-    internal bool TryReuse(string path, [MaybeNullWhen(false)] out IAsset asset)
+    // Owner thread: reuse a cached asset by identity. A normal cache hit does not add a reference; a record whose
+    // retention was released or whose release window started is revived by taking the retention back.
+    internal bool TryReuse(AssetGuid guid, [MaybeNullWhen(false)] out IAsset asset)
     {
         asset = null;
-        if (!_byPath.TryGetValue(path, out Entry? entry))
+        if (!_byGuid.TryGetValue(guid, out Entry? entry))
             return false;
 
         if (!entry.Lifetime.RetentionCount)
@@ -91,26 +84,21 @@ internal sealed class AssetRecordStore
         return true;
     }
 
-    // Owner thread: reuse or decode synchronously; the caller observes the registered view before this returns.
-    internal IAsset LoadSync(AssetLoadSource source, IAssetLoader loader)
-    {
-        if (TryReuse(source.SourcePath, out IAsset? cached))
-            return cached!;
-
-        IAsset asset = Register(source.SourcePath, loader.Load(source), out _);
-        Commit();
-        return asset;
-    }
-
-    internal IAsset Register(string path, AssetDraft draft, out bool added)
+    internal IAsset Register(AssetGuid guid, AssetDraft draft, out bool added)
     {
         ArgumentNullException.ThrowIfNull(draft);
 
-        if (_byPath.TryGetValue(path, out Entry? existing))
+        if (!guid.IsValid)
+        {
+            draft.Dispose();
+            throw new InvalidOperationException("Asset record requires a valid asset guid.");
+        }
+
+        if (_byGuid.TryGetValue(guid, out Entry? existing))
         {
             draft.Dispose();
 
-            // A duplicate load restores the retention whenever it was released; tickets/render refs stay as-is.
+            // A duplicate load restores the retention whenever it was released; tickets stay as-is.
             if (!existing.Lifetime.RetentionCount)
             {
                 TryReviveRetention(existing);
@@ -120,20 +108,11 @@ internal sealed class AssetRecordStore
             return existing.Asset;
         }
 
-        ulong id = unchecked(++_lastId);
-        //TODO: ID循环，目前没做这个，所以这里是检测到循环就直接throw
-        if (id == 0)
-        {
-            draft.Dispose();
-            throw new InvalidOperationException("AssetRecordStore: asset id space exhausted.");
-        }
-
         IAssetPayload payload = draft.TakePayload();
 
-        var assetId = new AssetId(id);
         var lease = new PayloadLease(payload);
         var lifetime = new AssetLifetime();
-        var retention = new AssetRetentionHandle(assetId, lifetime);
+        var retention = new AssetRetentionHandle(guid, lifetime);
 
         IAsset asset;
         try
@@ -156,87 +135,49 @@ internal sealed class AssetRecordStore
             throw new InvalidOperationException("asset factory must return AssetBase");
         }
 
-        var entry = new Entry(assetId, path, asset, lease, lifetime, retention);
-        _byId.Add(assetId.Value, entry);
-        _byPath.Add(path, entry);
-        _readyBuffer.Add(assetId);
-        _dirty = true;
+        var entry = new Entry(guid, asset, lease, lifetime, retention);
+        _byGuid.Add(guid, entry);
+        AnnounceReady(entry);
         added = true;
 
         return asset;
     }
 
-    // Owner thread: releases the store retention. Caller tickets and render bindings keep the record alive; when
-    // only render references are left the id is announced so the render side can drop its bindings.
-    internal bool Unload(AssetId assetId, long nowMs, bool defer, TimeSpan window)
+    // Owner thread: releases the store retention and announces it so render-side pins can be released; the record
+    // itself stays alive while caller tickets remain. A second unload has nothing left to release.
+    internal bool Unload(AssetGuid guid, long nowMs, bool defer, TimeSpan window)
     {
-        if (!assetId.IsValid || !_byId.TryGetValue(assetId.Value, out Entry? entry))
+        if (!guid.IsValid || !_byGuid.TryGetValue(guid, out Entry? entry))
             return false;
 
-        // The store-owned retention is idempotent; a second unload has nothing left to release.
         if (!entry.Retention.IsValid)
             return false;
 
         entry.Retention.Dispose();
-
-        if (entry.Lifetime.NonRenderCount > 0)
-            return true;
+        _retentionReleasedBuffer.Add(entry.Guid);
+        _dirty = true;
 
         if (entry.Lifetime.TotalCount == 0)
         {
             DeferRemoval(entry, defer ? window : TimeSpan.Zero);
-            return true;
-        }
-
-        AnnounceTeardown(entry);
-        return true;
-    }
-
-    // Owner thread: release one render-side reference. Only render references are touched; when this was the last
-    // reference the removal is deferred to the next scan, which owns the removal decision.
-    internal bool ReleaseRenderRef(AssetId assetId)
-    {
-        if (!assetId.IsValid || !_byId.TryGetValue(assetId.Value, out Entry? entry))
-            return false;
-
-        if (!entry.Lifetime.ReleaseRenderRef())
-            return false;
-
-        if (entry.Lifetime.TotalCount == 0)
-        {
-            DeferRemoval(entry, TimeSpan.Zero);
-        }
-        else if (entry.Deferred)
-        {
-            CancelDeferred(entry);
         }
 
         return true;
     }
 
     // Owner thread: derives every record's pending action from its current reference counts. Handles only change
-    // counters, so this scan is the single place that announces teardown, opens release windows and removes
-    // records; the removal fence itself stays atomic.
+    // counters, so this scan is the single place that opens release windows and removes records; the removal fence
+    // itself stays atomic.
     internal void Scan()
     {
-        if (_byId.Count == 0)
+        if (_byGuid.Count == 0)
             return;
 
         List<Entry>? due = null;
-        foreach (Entry entry in _byId.Values)
+        foreach (Entry entry in _byGuid.Values)
         {
             if (entry.Lifetime.IsRemoved)
                 continue;
-
-            // Only render references are left: ask the render side to drop its bindings.
-            if (
-                !entry.Lifetime.RetentionCount
-                && entry.Lifetime.NonRenderCount == 0
-                && entry.Lifetime.RenderRefCount > 0
-            )
-            {
-                AnnounceTeardown(entry);
-            }
 
             if (entry.Lifetime.TotalCount > 0)
             {
@@ -244,12 +185,6 @@ internal sealed class AssetRecordStore
                 if (entry.Deferred)
                 {
                     CancelDeferred(entry);
-                }
-
-                // The binding may already have been torn down; re-announce so the render side uploads again.
-                if (entry.TeardownAnnounced && entry.Lifetime.RenderRefCount == 0)
-                {
-                    Reannounce(entry);
                 }
 
                 continue;
@@ -279,8 +214,8 @@ internal sealed class AssetRecordStore
     /// <summary>Releases every retention the store and its assets still hold; shutdown only.</summary>
     internal void ReleaseAllRetention()
     {
-        var entries = new Entry[_byId.Count];
-        _byId.Values.CopyTo(entries, 0);
+        var entries = new Entry[_byGuid.Count];
+        _byGuid.Values.CopyTo(entries, 0);
 
         foreach (Entry entry in entries)
         {
@@ -295,13 +230,13 @@ internal sealed class AssetRecordStore
     }
 
     /// <summary>Reads one published record; safe to call from any thread.</summary>
-    internal bool TryGet(AssetId assetId, out AssetView view)
+    internal bool TryGet(AssetGuid guid, out AssetView view)
     {
         view = default;
-        if (!assetId.IsValid)
+        if (!guid.IsValid)
             return false;
 
-        return Volatile.Read(ref _snapshot).TryGetValue(assetId.Value, out view);
+        return Volatile.Read(ref _snapshot).TryGetValue(guid, out view);
     }
 
     /// <summary>Scans records, publishes pending changes, then releases the payloads removed by this pass.</summary>
@@ -321,11 +256,11 @@ internal sealed class AssetRecordStore
 
     private void PublishPendingChanges()
     {
-        var snapshot = new Dictionary<ulong, AssetView>(_byId.Count);
-        foreach (Entry entry in _byId.Values)
+        var snapshot = new Dictionary<AssetGuid, AssetView>(_byGuid.Count);
+        foreach (Entry entry in _byGuid.Values)
         {
-            snapshot[entry.Id.Value] = new AssetView(
-                entry.Id,
+            snapshot[entry.Guid] = new AssetView(
+                entry.Guid,
                 entry.Asset,
                 entry.Payload,
                 entry.Lifetime
@@ -335,23 +270,23 @@ internal sealed class AssetRecordStore
         // Readers observe the new view before either queue announces it.
         Volatile.Write(ref _snapshot, snapshot);
 
-        foreach (AssetId ready in _readyBuffer)
+        foreach (AssetGuid ready in _readyBuffer)
         {
-            AssetIdStore.Ready.Enqueue(ready);
+            AssetNotificationStore.Ready.Enqueue(ready);
         }
         _readyBuffer.Clear();
 
-        foreach (AssetId pinReleased in _pinReleasedBuffer)
+        foreach (AssetGuid retentionReleased in _retentionReleasedBuffer)
         {
-            AssetIdStore.PinReleased.Enqueue(pinReleased);
+            AssetNotificationStore.RetentionReleased.Enqueue(retentionReleased);
         }
-        _pinReleasedBuffer.Clear();
+        _retentionReleasedBuffer.Clear();
 
-        foreach (AssetId released in _releasedBuffer)
+        foreach (AssetGuid removed in _removedBuffer)
         {
-            AssetIdStore.Released.Enqueue(released);
+            AssetNotificationStore.Removed.Enqueue(removed);
         }
-        _releasedBuffer.Clear();
+        _removedBuffer.Clear();
 
         _dirty = false;
     }
@@ -370,20 +305,13 @@ internal sealed class AssetRecordStore
     }
 
     // Owner thread: restores the retention of a fully released record and republishes it so the render side can
-    // bind the asset again.
+    // bind the asset again. Retrying the retention never replaces the record's lifetime.
     private bool TryReviveRetention(Entry entry)
     {
         if (!entry.Lifetime.TryReviveRetention())
             return false;
 
-        var retention = new AssetRetentionHandle(entry.Id, entry.Lifetime);
-        entry.Retention = retention;
-
-        if (entry.Asset is AssetBase assetBase)
-        {
-            //TODD: 重构，对于AssetBase，不应该有任何rebind行为，AssetBase在Asset内不变
-            // assetBase.AttachHandle(retention);
-        }
+        entry.Retention = new AssetRetentionHandle(entry.Guid, entry.Lifetime);
 
         if (entry.Deferred)
         {
@@ -392,7 +320,7 @@ internal sealed class AssetRecordStore
         }
 
         entry.DueAtMs = 0;
-        Reannounce(entry);
+        AnnounceReady(entry);
         return true;
     }
 
@@ -416,29 +344,16 @@ internal sealed class AssetRecordStore
         _deferredCount--;
     }
 
-    private void AnnounceTeardown(Entry entry)
+    // Publishes the identity so consumers can (re)acquire it after registration or a revival.
+    private void AnnounceReady(Entry entry)
     {
-        if (entry.TeardownAnnounced)
-            return;
-
-        entry.TeardownAnnounced = true;
-        _pinReleasedBuffer.Add(entry.Id);
-        _dirty = true;
-    }
-
-    // Re-publishes a revived record: the render side may have destroyed its binding already.
-    private void Reannounce(Entry entry)
-    {
-        entry.TeardownAnnounced = false;
-        _readyBuffer.Add(entry.Id);
+        _readyBuffer.Add(entry.Guid);
         _dirty = true;
     }
 
     private void RemoveEntry(Entry entry)
     {
-        if (
-            !_byPath.TryGetValue(entry.Path, out Entry? current) || !ReferenceEquals(current, entry)
-        )
+        if (!_byGuid.TryGetValue(entry.Guid, out Entry? current) || !ReferenceEquals(current, entry))
             return;
 
         // Latch removal atomically: a reference taken in between keeps the record alive.
@@ -448,10 +363,9 @@ internal sealed class AssetRecordStore
             return;
         }
 
-        _byPath.Remove(entry.Path);
-        _byId.Remove(entry.Id.Value);
+        _byGuid.Remove(entry.Guid);
         _payloadDisposals.Add(entry.Payload);
-        _releasedBuffer.Add(entry.Id);
+        _removedBuffer.Add(entry.Guid);
         _dirty = true;
         CancelDeferred(entry);
     }
@@ -459,25 +373,21 @@ internal sealed class AssetRecordStore
     private sealed class Entry
     {
         internal Entry(
-            AssetId id,
-            string path,
+            AssetGuid guid,
             IAsset asset,
             PayloadLease payload,
             AssetLifetime lifetime,
             AssetHandle retention
         )
         {
-            Id = id;
-            Path = path;
+            Guid = guid;
             Asset = asset;
             Payload = payload;
             Lifetime = lifetime;
             Retention = retention;
         }
 
-        internal AssetId Id { get; }
-
-        internal string Path { get; }
+        internal AssetGuid Guid { get; }
 
         internal IAsset Asset { get; }
 
@@ -492,8 +402,5 @@ internal sealed class AssetRecordStore
         internal long DueAtMs { get; set; }
 
         internal bool Deferred { get; set; }
-
-        // True once the retention-release notification was queued for this release cycle.
-        internal bool TeardownAnnounced { get; set; }
     }
 }

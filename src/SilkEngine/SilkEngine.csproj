@@ -19,10 +19,10 @@
         />
     </ItemGroup>
 
-    <!-- 仅开发期导入工具、数据面与测试可访问内部实现（JsonCodec、PNG 解码器）；业务程序集不开放。 -->
+    <!-- 仅开发期导入工具（PNG 解码器等）与测试可访问内部实现；业务程序集不开放。 -->
     <ItemGroup>
-        <InternalsVisibleTo Include="SilkEngine.Asset" />
         <InternalsVisibleTo Include="SilkEngine.Asset.Tests" />
+        <InternalsVisibleTo Include="SilkEngine.Editor" />
     </ItemGroup>
     <ItemGroup>
         <PackageReference Include="log4net" Version="3.6.0" />

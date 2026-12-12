@@ -1,16 +1,13 @@
 namespace SilkEngine.Asset;
 
 /// <summary>Persistent asset identity: survives re-imports, setting changes and source file moves.</summary>
-internal readonly record struct AssetGuid(Guid Value)
+public readonly record struct AssetGuid(Guid Value)
 {
     /// <summary>No identity.</summary>
     public static AssetGuid Invalid => default;
 
     /// <summary>True when <see cref="Value"/> is not the empty GUID.</summary>
     public bool IsValid => Value != Guid.Empty;
-
-    /// <summary>Creates a new random identity.</summary>
-    public static AssetGuid New() => new(Guid.NewGuid());
 
     /// <summary>Canonical <c>N</c> representation.</summary>
     public override string ToString() => Value.ToString("N");
@@ -26,5 +23,10 @@ internal readonly record struct AssetGuid(Guid Value)
 
         guid = default;
         return false;
+    }
+
+    public override int GetHashCode()
+    {
+        return Value.GetHashCode();
     }
 }

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using SilkEngine.Asset;
 using SilkEngine.Core.AssetSystem.Runtime;
 using SilkEngine.Rendering.Abstraction;
+using SilkEngine.Scripting;
 
 namespace SilkEngine.Runtime.Host;
 
@@ -63,12 +64,15 @@ public sealed class MainLoop : EngineThread
         // Install first: the asset dispatcher binds its owner thread id from this context, so the
         // identity exists before the pump or any asset request can be created.
         _mainThreadContext = MainThreadSynchronizationContext.Install();
+        Application.MainThreadContext = _mainThreadContext;
+        Application.MainThreadId = _mainThreadContext.MainThreadId;
         AssetSystemHost.Dispatcher.AttachOwner(_mainThreadContext.MainThreadId);
 
         Time.Reset();
 
-        // The main loop owns the asset store; the pump runs the bootstrap before the first frame.
-        AssetLoaderRegistration.RegisterDefaults();
+        // The main loop owns the asset store; the pump loads the asset table before the first frame.
+        AssetSerializerRegistry.RegisterDefaults();
+        ComponentTypeRegistry.RegisterDefaults();
 
         var pump = new AssetPump();
         Volatile.Write(ref _assetPump, pump);
@@ -286,8 +290,18 @@ public sealed class MainLoop : EngineThread
         Volatile.Read(ref _assetPump)?.DrainCompletions(int.MaxValue);
 
         // Release callers still blocked in Send before the thread exits, then restore the ambient context.
-        _mainThreadContext.Shutdown();
-        MainThreadSynchronizationContext.Uninstall(_mainThreadContext);
+        // The published context is cleared unconditionally: a failed shutdown must not leave a dead context
+        // advertised to callers.
+        try
+        {
+            _mainThreadContext.Shutdown();
+            MainThreadSynchronizationContext.Uninstall(_mainThreadContext);
+        }
+        finally
+        {
+            Application.MainThreadContext = null;
+            Application.MainThreadId = 0;
+        }
     }
 
     protected override void DisposeCore()

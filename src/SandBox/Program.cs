@@ -1,33 +1,35 @@
 using SandBox;
 using SilkEngine;
-using SilkEngine.Asset;
+using SilkEngine.Editor.Asset;
 using SilkEngine.Rendering.BuiltIn;
 
 // Console and log4net sinks come first: everything below depends on a usable console and file log.
 ConsoleSetup.Initialize();
 
-// The host owns content startup (scan/import/catalog) and every engine thread; Program only supplies
-// the rendering configuration and asks for textures.
+// The editor owns content import (scan, decode, table); the runtime only reads the table it wrote.
 ulong frames = ParseFrames(args);
+AssetImportReport report = AssetEditor.Import();
+Log.Info($"Asset import: {report}");
+
 using var app = EngineHost.Start(
     new EngineOptions
     {
         Frames = frames,
-        AssetBootstrap = ContentAssets.CreateBootstrap(),
+        LibraryPath = report.LibraryPath,
         RenderBackend = new SilkOpenGLBackend(),
         RenderPipeline = new BuiltInPipeline(),
     }
 );
 Log.Info($"Will Stopping after {frames} frames(0 means will not auto exit).");
 
-// Explicit content paths: startup already imported and cataloged them, so these are plain loads.
+// Explicit content paths: the import pass above wrote the table these resolve against, so these are plain loads.
 string[] textures = ["Assets/Image.png", "Assets/hakiri.png"];
 int loaded = 0;
 foreach (string texturePath in textures)
 {
     try
     {   
-        //这里本质同步加载，不过也正好测试异步API，不过之后需要拆分掉Runtime导入作为资产和Editor导入作为序列化资产对象的入口
+        // Runtime load only: the editor already imported these sources and wrote the asset table.
         await Assets.LoadAsync<Texture>(texturePath);
         loaded++;
     }
@@ -39,6 +41,17 @@ foreach (string texturePath in textures)
 }
 
 Log.Info($"Loaded {loaded}/{textures.Length} texture(s).");
+
+// Mesh load validation only (no drawing): the import pass above already wrote the table row.
+try
+{
+    await Assets.LoadAsync<Mesh>("Assets/Cube.obj");
+    Log.Info("Loaded mesh 'Assets/Cube.obj'.");
+}
+catch (Exception error)
+{
+    Log.Exception(error);
+}
 
 app.Run();
 Log.Info($"Startup Program exit at:{Time.FrameIndex}");

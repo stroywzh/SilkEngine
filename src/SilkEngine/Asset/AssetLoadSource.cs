@@ -1,12 +1,12 @@
 namespace SilkEngine.Asset;
 
-/// <summary>Everything a loader needs to read one asset; all paths are absolute.</summary>
-/// <remarks>A missing header or artifact means the entry predates the artifact model; loaders require
-/// both and report that the asset must be reimported, so they never decode the project path.</remarks>
+/// <summary>Everything a serializer needs to read one asset; the artifact path is absolute.</summary>
+/// <remarks>The project path is the logical table path and is only used for diagnostics and render-side merging;
+/// serializers read the artifact and never decode the path.</remarks>
 internal readonly record struct AssetLoadSource(
-    string SourcePath,
-    string SidecarPath,
+    AssetGuid Guid,
+    AssetTypeId Type,
     string ArtifactPath,
-    string HeaderJson,
-    string AssetType
+    string Header,
+    string ProjectPath
 );

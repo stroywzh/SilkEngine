@@ -9,19 +9,18 @@ namespace SilkEngine.Core.AssetSystem.Runtime;
 
 /// <summary>Internal composition root for the asset pipeline; the public facade forwards here.</summary>
 /// <remarks>The engine main loop is the single owner of <see cref="AssetRecordStore"/>: it drains commands, registers
-/// decoded drafts, publishes snapshots and processes releases. Decoding itself runs on the thread pool.</remarks>
+/// decoded drafts, publishes snapshots and processes releases. Deserialization itself runs on the thread pool.</remarks>
 internal static class AssetSystemHost
 {
     private const byte LoadUpaccepted = 0;
     private const byte LoadAccepted = 1;
+    private static readonly ManualResetEventSlim Initialized = new(initialState: false);
     private static int _loadsAccepted;
     private static AssetPump? _pump;
 
     internal static AssetDispatcher Dispatcher { get; } = new();
 
     internal static AssetResolver Resolver { get; } = new();
-
-    internal static AssetBootstrapHost Bootstrap { get; } = new();
 
     internal static AssetRecordStore Store { get; } = new();
 
@@ -32,16 +31,46 @@ internal static class AssetSystemHost
 
     internal static void AttachPump(AssetPump pump) => Volatile.Write(ref _pump, pump);
 
-    /// <summary>Attaches the read-only catalog used to resolve source paths and persistent identities.</summary>
-    internal static void AttachCatalog(IAssetCatalog catalog) => Resolver.AttachCatalog(catalog);
+    /// <summary>Marks the asset pipeline as initialized for waiters on the host thread.</summary>
+    internal static void SignalInitialized() => Initialized.Set();
+
+    /// <summary>Waits up to <paramref name="timeout"/> for the pipeline to signal initialization.</summary>
+    internal static bool WaitInitialized(TimeSpan timeout) => Initialized.Wait(timeout);
+
+    /// <summary>Loads and attaches the asset table from <paramref name="layout"/>; failures are logged.</summary>
+    internal static void LoadCatalog(AssetLibraryLayout layout)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+
+        try
+        {
+            AssetTableCatalog catalog = AssetTableCatalog.Open(layout);
+            Resolver.AttachCatalog(catalog);
+            Log.Info($"Asset table: {catalog.Count} asset(s) from '{layout.TablePath}'.");
+        }
+        catch (Exception error)
+            when (error is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            Log.Warning($"Asset table unavailable ('{layout.TablePath}'): {error.Message}");
+        }
+    }
 
     internal static void Initialize()
     {
         Resolver.Initialize();
         RequestStart();
 
-        //Run bootstarup at last
-        Bootstrap.Run();
+        string? libraryPath = Application.AssetSetting.LibraryPath;
+        if (string.IsNullOrWhiteSpace(libraryPath))
+        {
+            Log.Warning("No asset library configured; asset loads will fail.");
+        }
+        else
+        {
+            LoadCatalog(AssetLibraryLayout.Create(libraryPath));
+        }
+
+        SignalInitialized();
     }
 
     private static void RequestStart() => Volatile.Write(ref _loadsAccepted, LoadAccepted);
@@ -59,20 +88,30 @@ internal static class AssetSystemHost
         Volatile.Write(ref _pump, null);
     }
 
-    /// <summary>Loads synchronously; the store retention keeps the asset alive until it is unloaded.</summary>
+    /// <summary>Loads an asset by project-relative logical path; the store retention keeps it alive until unloaded.</summary>
     internal static T Load<T>(string sourcePath)
         where T : IAsset
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
         EnsureReady();
 
-        IAssetLoader loader = Resolver.ResolveLoader(typeof(T));
-        AssetLoadSource source = Resolver.ResolveSource(sourcePath);
-        return LoadSyncCore<T>(source, loader);
+        return LoadRecord<T>(Resolver.ResolveRecord(sourcePath));
     }
 
-    /// <summary>Queues an asynchronous load; the store retention keeps the asset alive until it is unloaded.</summary>
-    internal static async Task<T> LoadAsync<T>(
+    /// <summary>Loads an asset by persistent identity; the store retention keeps it alive until unloaded.</summary>
+    internal static T Load<T>(AssetGuid guid)
+        where T : IAsset
+    {
+        if (!guid.IsValid)
+            throw new ArgumentException("Asset guid must be valid.", nameof(guid));
+
+        EnsureReady();
+
+        return LoadRecord<T>(Resolver.ResolveRecord(guid));
+    }
+
+    /// <summary>Queues an asynchronous load by project-relative logical path.</summary>
+    internal static Task<T> LoadAsync<T>(
         string sourcePath,
         CancellationToken cancellationToken = default
     )
@@ -81,15 +120,44 @@ internal static class AssetSystemHost
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
         EnsureReady();
 
-        IAssetLoader loader = Resolver.ResolveLoader(typeof(T));
-        AssetLoadSource source = Resolver.ResolveSource(sourcePath);
-        return await LoadAsyncCore<T>(source, loader, cancellationToken);
+        return LoadRecordAsync<T>(Resolver.ResolveRecord(sourcePath), cancellationToken);
+    }
+
+    /// <summary>Queues an asynchronous load by persistent identity.</summary>
+    internal static Task<T> LoadAsync<T>(
+        AssetGuid guid,
+        CancellationToken cancellationToken = default
+    )
+        where T : IAsset
+    {
+        if (!guid.IsValid)
+            throw new ArgumentException("Asset guid must be valid.", nameof(guid));
+
+        EnsureReady();
+
+        return LoadRecordAsync<T>(Resolver.ResolveRecord(guid), cancellationToken);
+    }
+
+    private static T LoadRecord<T>(AssetTableRecord record)
+        where T : IAsset
+    {
+        IAssetSerializer serializer = RequireSerializer<T>(record.Type);
+        AssetLoadSource source = Resolver.ResolveSource(record);
+        return LoadSyncCore<T>(source, serializer);
+    }
+
+    private static Task<T> LoadRecordAsync<T>(AssetTableRecord record, CancellationToken token)
+        where T : IAsset
+    {
+        IAssetSerializer serializer = RequireSerializer<T>(record.Type);
+        AssetLoadSource source = Resolver.ResolveSource(record);
+        return LoadAsyncCore<T>(source, serializer, token);
     }
 
     // Synchronous load path; the returned asset is kept alive by the store retention.
     private static T LoadSyncCore<T>(
         AssetLoadSource source,
-        IAssetLoader loader,
+        IAssetSerializer serializer,
         CancellationToken token = default
     )
         where T : IAsset
@@ -103,20 +171,26 @@ internal static class AssetSystemHost
 
         var request = new AssetLoadRequest(
             source,
-            loader,
+            serializer,
             (token != default) ? token : CancellationToken.None,
             blocking: true
         );
 
         if (Dispatcher.IsOwnerThread)
         {
-            // Route an owner-thread blocking load through the same pump so it joins an in-flight decode for
-            // the same path instead of decoding the payload a second time. The owner must drive the pump
+            // Route an owner-thread blocking load through the same pump so it joins an in-flight deserialize for
+            // the same asset instead of decoding the payload a second time. The owner must drive the pump
             // itself while it blocks; the main loop is not available for that.
             AssetPump pump = Pump;
             if (pump.IsPumping || pump.IsStopped)
             {
-                return Cast<T>(Store.LoadSync(source, loader));
+                if (Store.TryReuse(source.Guid, out IAsset? cached))
+                    return Cast<T>(cached!);
+
+                AssetDraft draft = serializer.Deserialize(source);
+                IAsset registered = Store.Register(source.Guid, draft, out _);
+                Store.Commit();
+                return Cast<T>(registered);
             }
 
             SubmitLoad(request);
@@ -150,7 +224,7 @@ internal static class AssetSystemHost
 
     private static Task<T> LoadAsyncCore<T>(
         AssetLoadSource source,
-        IAssetLoader loader,
+        IAssetSerializer serializer,
         CancellationToken cancellationToken
     )
         where T : IAsset
@@ -158,7 +232,7 @@ internal static class AssetSystemHost
         if (cancellationToken.IsCancellationRequested)
             return Task.FromCanceled<T>(cancellationToken);
 
-        var request = new AssetLoadRequest(source, loader, cancellationToken, blocking: false);
+        var request = new AssetLoadRequest(source, serializer, cancellationToken, blocking: false);
         SubmitLoad(request);
 
         return AwaitAs<T>(request.Completion.Task);
@@ -177,10 +251,10 @@ internal static class AssetSystemHost
         }
     }
 
-    internal static bool TryGet<T>(AssetId assetId, out T asset)
+    internal static bool TryGet<T>(AssetGuid guid, out T asset)
         where T : IAsset
     {
-        if (Store.TryGet(assetId, out AssetView view) && view.Asset is T typed)
+        if (Store.TryGet(guid, out AssetView view) && view.Asset is T typed)
         {
             asset = typed;
             return true;
@@ -190,16 +264,17 @@ internal static class AssetSystemHost
         return false;
     }
 
-    /// <summary>Releases the store retention for one asset; the scene lifecycle (not implemented yet) calls this.</summary>
-    internal static bool Unload(AssetId assetId)
+    /// <summary>Releases the store retention for one asset; scene loading releases the scene document after
+    /// instantiation.</summary>
+    internal static bool Unload(AssetGuid guid)
     {
-        if (!assetId.IsValid)
+        if (!guid.IsValid)
             return false;
 
         if (Dispatcher.IsOwnerThread)
         {
             bool unloaded = Store.Unload(
-                assetId,
+                guid,
                 Environment.TickCount64,
                 defer: true,
                 Application.AssetSetting.DeferredReleaseWindow
@@ -209,23 +284,49 @@ internal static class AssetSystemHost
             return unloaded;
         }
 
-        Dispatcher.Submit(AssetCommand.Unload(assetId));
+        Dispatcher.Submit(AssetCommand.Unload(guid));
         return true;
     }
 
-    /// <summary>Loads an asset and returns a caller ticket for it.</summary>
+    /// <summary>Loads an asset by path and returns a caller ticket for it.</summary>
     internal static AssetHandle<T> LoadHandle<T>(string sourcePath)
         where T : IAsset
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
         EnsureReady();
 
-        IAssetLoader loader = Resolver.ResolveLoader(typeof(T));
-        AssetLoadSource source = Resolver.ResolveSource(sourcePath);
-        return AcquireTicket<T>(LoadSyncCore<T>(source, loader));
+        return AcquireTicket<T>(LoadRecord<T>(Resolver.ResolveRecord(sourcePath)));
     }
 
-    /// <summary>Queues an async load and returns a caller ticket for the asset.</summary>
+    /// <summary>Loads an asset by identity and returns a caller ticket for it.</summary>
+    internal static AssetHandle<T> LoadHandle<T>(AssetGuid guid)
+        where T : IAsset
+    {
+        if (!guid.IsValid)
+            throw new ArgumentException("Asset guid must be valid.", nameof(guid));
+
+        EnsureReady();
+
+        return AcquireTicket<T>(LoadRecord<T>(Resolver.ResolveRecord(guid)));
+    }
+
+    /// <summary>Loads an asset by identity and returns a caller ticket without a caller-type check.</summary>
+    /// <remarks>Used by scene loading, which resolves the CLR type from the table record instead of a generic
+    /// parameter.</remarks>
+    internal static AssetHandle<IAsset> LoadHandle(AssetGuid guid)
+    {
+        if (!guid.IsValid)
+            throw new ArgumentException("Asset guid must be valid.", nameof(guid));
+
+        EnsureReady();
+
+        AssetTableRecord record = Resolver.ResolveRecord(guid);
+        IAssetSerializer serializer = Resolver.ResolveSerializer(record.Type);
+        AssetLoadSource source = Resolver.ResolveSource(record);
+        return AcquireTicket<IAsset>(LoadSyncCore<IAsset>(source, serializer));
+    }
+
+    /// <summary>Queues an async load by path and returns a caller ticket for the asset.</summary>
     internal static async Task<AssetHandle<T>> LoadHandleAsync<T>(
         string sourcePath,
         CancellationToken cancellationToken
@@ -235,57 +336,66 @@ internal static class AssetSystemHost
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
         EnsureReady();
 
-        IAssetLoader loader = Resolver.ResolveLoader(typeof(T));
-        AssetLoadSource source = Resolver.ResolveSource(sourcePath);
-        T asset = await LoadAsyncCore<T>(source, loader, cancellationToken).ConfigureAwait(false);
+        T asset = await LoadRecordAsync<T>(Resolver.ResolveRecord(sourcePath), cancellationToken)
+            .ConfigureAwait(false);
         return AcquireTicket<T>(asset);
     }
 
-    // Takes a caller ticket on a freshly loaded asset; the store retention stays independent. Uses the asset's
-    // own handle instead of the published snapshot, which a concurrent commit may not have refreshed yet.
+    /// <summary>Queues an async load by identity and returns a caller ticket for the asset.</summary>
+    internal static async Task<AssetHandle<T>> LoadHandleAsync<T>(
+        AssetGuid guid,
+        CancellationToken cancellationToken
+    )
+        where T : IAsset
+    {
+        if (!guid.IsValid)
+            throw new ArgumentException("Asset guid must be valid.", nameof(guid));
+
+        EnsureReady();
+
+        T asset = await LoadRecordAsync<T>(Resolver.ResolveRecord(guid), cancellationToken)
+            .ConfigureAwait(false);
+        return AcquireTicket<T>(asset);
+    }
+
+    // Takes a caller ticket on a freshly loaded asset; the store retention stays independent. The asset carries the
+    // lifetime of its record, so the ticket only needs to bump the record's ticket count.
     private static AssetHandle<T> AcquireTicket<T>(T asset)
         where T : IAsset
     {
-        if (asset is AssetBase assetBase && assetBase.Handle is { IsValid: true } retention)
-        {
-            if (!retention.Lifetime.AddTicketCount())
-                throw new InvalidOperationException(
-                    $"Asset {asset.AssetId.Value} is no longer alive."
-                );
+        if (asset is not AssetBase assetBase)
+            throw new InvalidOperationException("Asset factory must return AssetBase.");
 
-            return new AssetHandle<T>(asset.AssetId, asset, retention.Lifetime);
-        }
+        if (!assetBase.Lifetime.AddTicketCount())
+            throw new InvalidOperationException($"Asset {assetBase.Guid} is no longer alive.");
 
-        return TryAcquireHandle<T>(asset.AssetId)
-            ?? throw new InvalidOperationException(
-                $"Asset {asset.AssetId.Value} is no longer alive."
-            );
+        return new AssetHandle<T>(assetBase.Guid, asset, assetBase.Lifetime);
     }
 
     /// <summary>Takes one caller ticket on a loaded asset; returns null when the record is gone.</summary>
-    internal static AssetHandle<T>? TryAcquireHandle<T>(AssetId assetId)
+    internal static AssetHandle<T>? TryAcquireHandle<T>(AssetGuid guid)
         where T : IAsset
     {
-        if (!Store.TryGet(assetId, out AssetView view) || view.Asset is not T typed)
+        if (!Store.TryGet(guid, out AssetView view) || view.Asset is not T typed)
             return null;
 
         if (!view.Lifetime.AddTicketCount())
             return null;
 
-        return new AssetHandle<T>(assetId, typed, view.Lifetime);
+        return new AssetHandle<T>(guid, typed, view.Lifetime);
     }
 
     /// <summary>Takes one caller ticket for an existing handle; throws when the record is gone.</summary>
-    internal static void AcquireHandleRef(AssetId assetId, AssetLifetime lifetime)
+    internal static void AcquireHandleRef(AssetGuid guid, AssetLifetime lifetime)
     {
         ArgumentNullException.ThrowIfNull(lifetime);
 
         if (!lifetime.AddTicketCount())
-            throw new InvalidOperationException($"Asset {assetId.Value} is no longer alive.");
+            throw new InvalidOperationException($"Asset {guid} is no longer alive.");
     }
 
     /// <summary>Releases one caller ticket held by a handle; safe to call from any thread.</summary>
-    internal static void ReleaseHandle(AssetId assetId, AssetLifetime lifetime)
+    internal static void ReleaseHandle(AssetGuid guid, AssetLifetime lifetime)
     {
         ArgumentNullException.ThrowIfNull(lifetime);
 
@@ -293,7 +403,7 @@ internal static class AssetSystemHost
     }
 
     /// <summary>Releases the retention carried by a store handle; internal unload and shutdown only.</summary>
-    internal static void ReleaseRetention(AssetId assetId, AssetLifetime lifetime)
+    internal static void ReleaseRetention(AssetGuid guid, AssetLifetime lifetime)
     {
         ArgumentNullException.ThrowIfNull(lifetime);
 
@@ -312,7 +422,7 @@ internal static class AssetSystemHost
         if (!Resolver.IsInitialized)
         {
             throw new InvalidOperationException(
-                "The asset pipeline is not initialized; the content bootstrap must complete before loading assets."
+                "The asset pipeline is not initialized; the asset table must be loaded before loading assets."
             );
         }
 
@@ -322,6 +432,21 @@ internal static class AssetSystemHost
                 "The asset pipeline is stopping; new load requests are not accepted."
             );
         }
+    }
+
+    private static IAssetSerializer RequireSerializer<T>(AssetTypeId type)
+        where T : IAsset
+    {
+        IAssetSerializer serializer = Resolver.ResolveSerializer(type);
+        if (serializer.AssetClrType != typeof(T))
+        {
+            throw new AssetLoadException(
+                AssetLoadFailure.TypeMismatch,
+                $"Asset type '{serializer.AssetClrType.Name}' was requested as '{typeof(T).Name}'."
+            );
+        }
+
+        return serializer;
     }
 
     private static async Task<T> AwaitAs<T>(Task<IAsset> task)
@@ -338,7 +463,7 @@ internal static class AssetSystemHost
             return typed;
 
         throw new InvalidOperationException(
-            $"Asset loader for '{typeof(T).FullName}' returned '{asset.GetType().FullName}'."
+            $"Asset serializer for '{typeof(T).FullName}' returned '{asset.GetType().FullName}'."
         );
     }
 }

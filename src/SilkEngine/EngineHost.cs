@@ -1,4 +1,3 @@
-using SilkEngine.Asset;
 using SilkEngine.Core.AssetSystem.Runtime;
 using SilkEngine.Rendering.Abstraction;
 using SilkEngine.Runtime;
@@ -7,8 +6,7 @@ using SilkEngine.Runtime.Host;
 namespace SilkEngine;
 
 /// <summary>Startup configuration for <see cref="EngineHost"/>.</summary>
-/// <remarks>The project root is fixed to <see cref="AppContext.BaseDirectory"/>; content is the
-/// <c>Assets</c> folder under it (falling back to the working directory when the output has no assets).</remarks>
+/// <remarks>The host supplies the asset library root; when it is omitted the engine starts without assets.</remarks>
 public sealed class EngineOptions
 {
     /// <summary>
@@ -19,15 +17,8 @@ public sealed class EngineOptions
     /// </summary>
     public ulong Frames { get; init; } = 0;
 
-    /// <summary>Whether a failed content bootstrap stops startup (<see cref="AssetStartupMode.Strict"/>)
-    /// or is only logged (<see cref="AssetStartupMode.BestEffort"/>).</summary>
-    public AssetStartupMode StartupMode { get; init; } = AssetStartupMode.BestEffort;
-
-    /// <summary>Explicit project/content root; when omitted the build output (then the working directory) is used.</summary>
-    public string? ProjectRoot { get; init; }
-
-    /// <summary>Content bootstrap supplied by the composition root (Program); omit for a contentless engine.</summary>
-    public IAssetBootstrap? AssetBootstrap { get; init; }
+    /// <summary>Asset library root to load the table and artifacts from; omit to run without assets.</summary>
+    public string? LibraryPath { get; init; }
 
     /// <summary>Rendering backend to start with; when omitted the current <see cref="Application.RenderBackend"/> is used.</summary>
     public IRenderBackend? RenderBackend { get; init; }
@@ -36,17 +27,16 @@ public sealed class EngineOptions
     public IRenderPipeline? RenderPipeline { get; init; }
 }
 
-/// <summary>Starts the engine with the content bootstrap configured, and stops it when disposed.</summary>
+/// <summary>Starts the engine, waits for the asset table to load, and stops it when disposed.</summary>
 public static class EngineHost
 {
-    // Bootstrap decodes and imports content on the asset thread; the wait only bounds a hung startup.
-    private static readonly TimeSpan BootstrapTimeout = TimeSpan.FromSeconds(30);
+    // The asset table is loaded on the main thread; the wait only bounds a hung start.
+    private static readonly TimeSpan AssetStartupTimeout = TimeSpan.FromSeconds(30);
 
-    /// <summary>Resolves the registered backend/pipeline, runs the content bootstrap, and starts the main loop.</summary>
+    /// <summary>Resolves the registered backend/pipeline and starts the main loop.</summary>
     /// <param name="options">Startup options; defaults are used when omitted.</param>
     /// <returns>The running engine; dispose it to stop every engine thread.</returns>
-    /// <exception cref="InvalidOperationException">A backend/pipeline is missing, or strict bootstrap failed.</exception>
-    /// <exception cref="TimeoutException">Strict startup did not finish within the bootstrap timeout.</exception>
+    /// <exception cref="InvalidOperationException">A backend/pipeline is missing.</exception>
     public static EngineApp Start(EngineOptions? options = null)
     {
         options ??= new EngineOptions();
@@ -68,63 +58,21 @@ public static class EngineHost
         Application.RenderBackend = backend;
         Application.RenderPipeline = pipeline;
 
-        string projectRoot = options.ProjectRoot ?? ResolveProjectRoot();
-        Log.Info($"project root: {projectRoot}");
-
-        AssetSystemHost.Bootstrap.Configure(
-            options.AssetBootstrap,
-            new AssetStartupContext(projectRoot, options.StartupMode)
-        );
+        string? libraryPath = options.LibraryPath;
+        Application.AssetSetting.LibraryPath = libraryPath;
+        Log.Info($"asset library: {libraryPath ?? "<none>"}");
 
         MainLoop mainLoop = ThreadFactory.StartMainThread();
 
-        bool completed = AssetSystemHost.Bootstrap.Wait(BootstrapTimeout, out Exception? failure);
-        if (!completed)
+        if (!AssetSystemHost.WaitInitialized(AssetStartupTimeout))
         {
-            var timeout = new TimeoutException(
-                $"Asset startup did not complete within {BootstrapTimeout.TotalSeconds:0} s."
-            );
-            if (options.StartupMode == AssetStartupMode.Strict)
-            {
-                ThreadRegistry.StopMainThread();
-                throw timeout;
-            }
-
-            Log.Warning(timeout.Message);
-        }
-        else if (failure is not null)
-        {
-            if (options.StartupMode == AssetStartupMode.Strict)
-            {
-                ThreadRegistry.StopMainThread();
-                throw new InvalidOperationException(
-                    "Asset startup failed in Strict mode; the engine was stopped. See the log for details.",
-                    failure
-                );
-            }
-
             Log.Warning(
-                $"Asset startup failed in BestEffort mode; the engine continues. {failure.Message}"
+                $"Asset startup did not complete within {AssetStartupTimeout.TotalSeconds:0} s; "
+                    + "asset loads may fail until the table is loaded."
             );
         }
 
         return new EngineApp(mainLoop, options.Frames);
-    }
-
-    // The project root is the folder that contains the fixed content folder. Prefer the build output
-    // (the content is copied there), then the working directory, then the output directory itself.
-    private static string ResolveProjectRoot()
-    {
-        string assetsFolder = AssetConstants.AssetsFolderName;
-        string baseDirectory = AppContext.BaseDirectory;
-        if (Directory.Exists(Path.Combine(baseDirectory, assetsFolder)))
-            return baseDirectory;
-
-        string workingDirectory = Directory.GetCurrentDirectory();
-        if (Directory.Exists(Path.Combine(workingDirectory, assetsFolder)))
-            return workingDirectory;
-
-        return baseDirectory;
     }
 }
 

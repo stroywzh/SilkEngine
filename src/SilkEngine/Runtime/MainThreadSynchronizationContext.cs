@@ -22,7 +22,11 @@ internal class MainThreadSynchronizationContext : SynchronizationContext
         _mainThreadId = threadId;
     }
     public int MainThreadId => _mainThreadId;
+
     public bool IsMainThread => Environment.CurrentManagedThreadId == _mainThreadId;
+
+    /// <summary>Whether the context stopped accepting posted work; new work is dropped after this point.</summary>
+    internal bool IsClosed => Volatile.Read(ref _closed) != 0;
 
     // Post is called when an await resumes (without ConfigureAwait(false) by default).
     public override void Post(SendOrPostCallback d, object? state)

@@ -6,9 +6,9 @@ namespace SilkEngine.Asset;
 /// <summary>Ownership ticket for one loaded asset: its identity plus exactly one reference.</summary>
 /// <remarks>Dispose releases the reference exactly once and may be called from any thread; the store's owner
 /// thread applies the change at its next commit. Do not touch the asset after its ticket was disposed.
-/// Two tickets for the same record are independent and never share their disposed state. The store retention
-/// is a separate handle owned by the asset itself and released only by the internal unload/shutdown path;
-/// caller tickets are released by the caller. <see cref="AssetHandle{T}"/> is the caller-facing ticket;
+/// Two tickets for the same record are independent and never share their disposed state. The store owns each
+/// record's retention; the asset only reads its identity and lifetime from it. Caller tickets come from
+/// <see cref="AssetHandle{T}"/> and are released by the caller; a plain load creates no ticket.
 /// <see cref="AssetRetentionHandle"/> never escapes the engine.</remarks>
 public abstract class AssetHandle : IDisposable
 {
@@ -16,16 +16,16 @@ public abstract class AssetHandle : IDisposable
 
     private bool _retention;
 
-    internal AssetHandle(AssetId id, AssetLifetime lifetime, bool retention = false)
+    internal AssetHandle(AssetGuid guid, AssetLifetime lifetime, bool retention = false)
     {
-        Id = id;
+        Guid = guid;
         Lifetime = lifetime;
         _disposed = 0;
         _retention = retention;
     }
 
     /// <summary>Identity of the asset this handle keeps alive.</summary>
-    public AssetId Id { get; }
+    public AssetGuid Guid { get; }
 
     internal bool Retention => _retention;
 
@@ -58,8 +58,8 @@ public sealed class AssetHandle<T> : AssetHandle
 {
     private T _asset;
 
-    internal AssetHandle(AssetId id, T asset, AssetLifetime lifetime)
-        : base(id, lifetime) => _asset = asset;
+    internal AssetHandle(AssetGuid guid, T asset, AssetLifetime lifetime)
+        : base(guid, lifetime) => _asset = asset;
 
     /// <summary>The loaded asset.</summary>
     /// <exception cref="ObjectDisposedException">The handle was already disposed.</exception>
@@ -72,7 +72,7 @@ public sealed class AssetHandle<T> : AssetHandle
                 throw new ObjectDisposedException(nameof(AssetHandle<T>));
 
             return _asset
-                ?? throw new InvalidOperationException($"Asset {Id.Value} is no longer available.");
+                ?? throw new InvalidOperationException($"Asset {Guid} is no longer available.");
         }
     }
 
@@ -85,27 +85,27 @@ public sealed class AssetHandle<T> : AssetHandle
         if (!handle.IsValid)
             throw new ObjectDisposedException(nameof(AssetHandle<T>));
 
-        AssetSystemHost.AcquireHandleRef(handle.Id, handle.Lifetime);
-        return new AssetHandle<T>(handle.Id, handle._asset, handle.Lifetime);
+        AssetSystemHost.AcquireHandleRef(handle.Guid, handle.Lifetime);
+        return new AssetHandle<T>(handle.Guid, handle._asset, handle.Lifetime);
     }
 
     /// <inheritdoc />
     protected override void OnReleased() => _asset = default!;
 
     /// <inheritdoc />
-    protected override void ReleaseReference() => AssetSystemHost.ReleaseHandle(Id, Lifetime);
+    protected override void ReleaseReference() => AssetSystemHost.ReleaseHandle(Guid, Lifetime);
 }
 
 /// <summary>Store-owned retention handle: keeps a record alive without publishing the asset.</summary>
-/// <remarks>Created by the store and carried by the asset itself; only the internal unload and shutdown paths
+/// <remarks>Created by the store and owned by the record itself; only the internal unload and shutdown paths
 /// release it.</remarks>
 internal sealed class AssetRetentionHandle : AssetHandle
 {
-    internal AssetRetentionHandle(AssetId id, AssetLifetime lifetime)
-        : base(id, lifetime,true) { }
+    internal AssetRetentionHandle(AssetGuid guid, AssetLifetime lifetime)
+        : base(guid, lifetime, true) { }
 
     /// <inheritdoc />
-    protected override void ReleaseReference() => AssetSystemHost.ReleaseRetention(Id, Lifetime);
+    protected override void ReleaseReference() => AssetSystemHost.ReleaseRetention(Guid, Lifetime);
 }
 
 public static class AssetHandleExtension

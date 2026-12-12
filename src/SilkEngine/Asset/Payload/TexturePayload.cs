@@ -2,11 +2,35 @@ using SilkEngine.Asset.Abstractions;
 
 namespace SilkEngine.Asset.Payload;
 
-/// <summary>Texture CPU 载荷：已解码的 RGBA32 像素。</summary>
+/// <summary>Texture CPU payload: RGBA32 pixels rented from <see cref="PayloadPool"/>.</summary>
+/// <remarks>The buffer is valid only while the payload is alive; the payload is consumed once the upload finished
+/// and its pixels must not be retained afterwards.</remarks>
 internal sealed class TexturePayload : IAssetPayload
 {
-    public required ReadOnlyMemory<byte> Rgba32 { get; init; }
+    private readonly byte[] _buffer;
+    private readonly int _length;
+    private int _returned;
 
-    /// <summary>释放解码后的像素拷贝；释放后不得再读取本载荷。</summary>
-    public void Dispose() { }
+    internal TexturePayload(byte[] buffer, int length)
+    {
+        ArgumentNullException.ThrowIfNull(buffer);
+        _buffer = buffer;
+        _length = length;
+    }
+
+    /// <summary>RGBA32 pixels; valid only until the payload is consumed.</summary>
+    /// <exception cref="ObjectDisposedException">The payload was already returned to the pool.</exception>
+    public ReadOnlyMemory<byte> Rgba32 =>
+        Volatile.Read(ref _returned) == 0
+            ? new ReadOnlyMemory<byte>(_buffer, 0, _length)
+            : throw new ObjectDisposedException(nameof(TexturePayload));
+
+    /// <summary>Returns the buffer to the pool exactly once; a second call is a no-op.</summary>
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _returned, 1) != 0)
+            return;
+
+        PayloadPool.Return(_buffer);
+    }
 }

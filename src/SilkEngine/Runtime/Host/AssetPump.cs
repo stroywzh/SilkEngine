@@ -18,9 +18,7 @@ internal sealed class AssetPump
     private readonly SemaphoreSlim _decodeSlots;
     private readonly ConcurrentQueue<DecodeResult> _decoded = new();
     private readonly Queue<AssetLoadRequest> _waiting = new();
-    private readonly Dictionary<string, List<AssetLoadRequest>> _inFlight = new(
-        StringComparer.Ordinal
-    );
+    private readonly Dictionary<AssetGuid, List<AssetLoadRequest>> _inFlight = new();
     private readonly HashSet<AssetLoadRequest> _inFlightRequests = new();
     private readonly CancellationTokenSource _decodeCancellation = new();
     private readonly object _decodeGate = new();
@@ -41,7 +39,7 @@ internal sealed class AssetPump
 
     internal bool IsStopped => Volatile.Read(ref _stopped) != 0;
 
-    /// <summary>Attaches the owner identity, runs the content bootstrap and freezes the loader table.</summary>
+    /// <summary>Attaches the owner identity, loads the asset table and freezes the serializer registry.</summary>
     internal void Start()
     {
         AssetSystemHost.AttachPump(this);
@@ -175,15 +173,11 @@ internal sealed class AssetPump
 
                 case AssetCommandKind.Unload:
                     AssetSystemHost.Store.Unload(
-                        command.AssetId,
+                        command.Guid,
                         Environment.TickCount64,
                         defer: false,
                         Application.AssetSetting.DeferredReleaseWindow
                     );
-                    break;
-
-                case AssetCommandKind.ReleaseRenderRef:
-                    AssetSystemHost.Store.ReleaseRenderRef(command.AssetId);
                     break;
             }
         }
@@ -210,15 +204,11 @@ internal sealed class AssetPump
             {
                 case AssetCommandKind.Unload:
                     AssetSystemHost.Store.Unload(
-                        command.AssetId,
+                        command.Guid,
                         Environment.TickCount64,
                         defer: true,
                         Application.AssetSetting.DeferredReleaseWindow
                     );
-                    break;
-
-                case AssetCommandKind.ReleaseRenderRef:
-                    AssetSystemHost.Store.ReleaseRenderRef(command.AssetId);
                     break;
 
                 case AssetCommandKind.Load when command.Request is { } request:
@@ -236,16 +226,16 @@ internal sealed class AssetPump
             return false;
         }
 
-        string path = request.SourcePath;
+        AssetGuid guid = request.Guid;
 
-        if (_inFlight.TryGetValue(path, out List<AssetLoadRequest>? waiters))
+        if (_inFlight.TryGetValue(guid, out List<AssetLoadRequest>? waiters))
         {
             waiters.Add(request);
             _inFlightRequests.Add(request);
             return false;
         }
 
-        if (AssetSystemHost.Store.TryReuse(path, out IAsset? cached))
+        if (AssetSystemHost.Store.TryReuse(guid, out IAsset? cached))
         {
             AssetSystemHost.Dispatcher.CompleteLoaded(request, cached!);
             return false;
@@ -257,18 +247,18 @@ internal sealed class AssetPump
             return false;
         }
 
-        StartDecode(request, path);
+        StartDecode(request, guid);
         return true;
     }
 
-    private void StartDecode(AssetLoadRequest request, string path)
+    private void StartDecode(AssetLoadRequest request, AssetGuid guid)
     {
         _decodeSlots.Wait();
         Interlocked.Increment(ref _inFlightCount);
-        _inFlight[path] = new List<AssetLoadRequest> { request };
+        _inFlight[guid] = new List<AssetLoadRequest> { request };
         _inFlightRequests.Add(request);
 
-        IAssetLoader loader = request.Loader;
+        IAssetSerializer serializer = request.Serializer;
         AssetLoadSource source = request.Source;
         CancellationToken engineCancellation = _decodeCancellation.Token;
 
@@ -282,7 +272,7 @@ internal sealed class AssetPump
             {
                 engineCancellation.ThrowIfCancellationRequested();
 
-                draft = loader.Load(source);
+                draft = serializer.Deserialize(source);
 
                 // A caller's cancellation token is applied when the group completes: the shared decode may
                 // have other waiters that did not cancel, so it must not be aborted on behalf of one caller.
@@ -326,7 +316,7 @@ internal sealed class AssetPump
     private void DrainDecoded()
     {
         int processed = 0;
-        var completed = new List<(string Path, IAsset Asset, AssetLoadRequest Request)>();
+        var completed = new List<(AssetGuid Guid, IAsset Asset, AssetLoadRequest Request)>();
 
         while (processed < MaxDecodedPerPump && _decoded.TryDequeue(out DecodeResult result))
         {
@@ -334,26 +324,26 @@ internal sealed class AssetPump
             Interlocked.Decrement(ref _inFlightCount);
             _inFlightRequests.Remove(result.Request);
 
-            string path = result.Request.SourcePath;
+            AssetGuid guid = result.Request.Guid;
 
             if (result.Request.Abandoned)
             {
                 result.Draft?.Dispose();
-                CompleteGroupCanceled(path, result.Request);
+                CompleteGroupCanceled(guid, result.Request);
                 continue;
             }
 
             if (result.Canceled)
             {
                 result.Draft?.Dispose();
-                CompleteGroupCanceled(path, result.Request);
+                CompleteGroupCanceled(guid, result.Request);
                 continue;
             }
 
             if (result.Error is not null)
             {
                 result.Draft?.Dispose();
-                CompleteGroupFailed(path, result.Request, result.Error);
+                CompleteGroupFailed(guid, result.Request, result.Error);
                 continue;
             }
 
@@ -364,13 +354,13 @@ internal sealed class AssetPump
                 );
             try
             {
-                IAsset asset = AssetSystemHost.Store.Register(path, draft, out _);
-                completed.Add((path, asset, result.Request));
+                IAsset asset = AssetSystemHost.Store.Register(guid, draft, out _);
+                completed.Add((guid, asset, result.Request));
             }
             catch (Exception error)
             {
                 draft.Dispose();
-                CompleteGroupFailed(path, result.Request, error);
+                CompleteGroupFailed(guid, result.Request, error);
             }
         }
 
@@ -380,15 +370,15 @@ internal sealed class AssetPump
             AssetSystemHost.Store.Commit();
         }
 
-        foreach ((string path, IAsset asset, AssetLoadRequest request) in completed)
+        foreach ((AssetGuid guid, IAsset asset, AssetLoadRequest request) in completed)
         {
-            CompleteGroupLoaded(path, request, asset);
+            CompleteGroupLoaded(guid, request, asset);
         }
     }
 
-    private void CompleteGroupLoaded(string path, AssetLoadRequest origin, IAsset asset)
+    private void CompleteGroupLoaded(AssetGuid guid, AssetLoadRequest origin, IAsset asset)
     {
-        foreach (AssetLoadRequest request in TakeGroup(path, origin))
+        foreach (AssetLoadRequest request in TakeGroup(guid, origin))
         {
             if (request.Abandoned || request.CancellationToken.IsCancellationRequested)
             {
@@ -401,9 +391,9 @@ internal sealed class AssetPump
         }
     }
 
-    private void CompleteGroupFailed(string path, AssetLoadRequest origin, Exception error)
+    private void CompleteGroupFailed(AssetGuid guid, AssetLoadRequest origin, Exception error)
     {
-        foreach (AssetLoadRequest request in TakeGroup(path, origin))
+        foreach (AssetLoadRequest request in TakeGroup(guid, origin))
         {
             if (request.Abandoned || request.CancellationToken.IsCancellationRequested)
             {
@@ -416,17 +406,17 @@ internal sealed class AssetPump
         }
     }
 
-    private void CompleteGroupCanceled(string path, AssetLoadRequest origin)
+    private void CompleteGroupCanceled(AssetGuid guid, AssetLoadRequest origin)
     {
-        foreach (AssetLoadRequest request in TakeGroup(path, origin))
+        foreach (AssetLoadRequest request in TakeGroup(guid, origin))
         {
             AssetSystemHost.Dispatcher.CompleteCanceled(request);
         }
     }
 
-    private List<AssetLoadRequest> TakeGroup(string path, AssetLoadRequest origin)
+    private List<AssetLoadRequest> TakeGroup(AssetGuid guid, AssetLoadRequest origin)
     {
-        if (!_inFlight.Remove(path, out List<AssetLoadRequest>? waiters))
+        if (!_inFlight.Remove(guid, out List<AssetLoadRequest>? waiters))
             return new List<AssetLoadRequest> { origin };
 
         foreach (AssetLoadRequest waiter in waiters)

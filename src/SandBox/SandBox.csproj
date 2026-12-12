@@ -19,7 +19,7 @@
     <ItemGroup>
         <ProjectReference Include="..\SilkEngine.Rendering\SilkEngine.Rendering.csproj" />
         <ProjectReference Include="..\SilkEngine\SilkEngine.csproj" />
-        <ProjectReference Include="..\SilkEngine.Asset\SilkEngine.Asset.csproj" />
+        <ProjectReference Include="..\SilkEngine.Editor\SilkEngine.Editor.csproj" />
     </ItemGroup>
 
     <ItemGroup>

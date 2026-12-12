@@ -2,7 +2,7 @@ namespace SilkEngine.Rendering.Abstraction;
 
 // Typed rendering handles: they stay in the engine assembly because they appear in public
 // cross-assembly signatures (IRenderDevice, ClearColorCommand, RenderItem users). They are
-// device-owned GPU resource handles and are deliberately separate from SilkEngine.Asset.AssetId,
+// device-owned GPU resource handles and are deliberately separate from SilkEngine.Asset.AssetGuid,
 // which is the asset-table identity.
 
 /// <summary>Opaque 32-bit mesh handle.</summary>

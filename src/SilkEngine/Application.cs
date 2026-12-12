@@ -21,10 +21,20 @@ public class Application
     /// <summary>Whether the engine main loop is running.</summary>
     public static bool IsRunning { get; internal set; }
 
-    /// <summary>Registry of asset types to loaders; frozen after first use.</summary>
-    /// <remarks>Registered by the content bootstrap before startup; not part of the application surface.</remarks>
-    internal static Dictionary<Type, IAssetLoader> AssetLoaders { get; set; } =
-        new Dictionary<Type, IAssetLoader> { };
+    /// <summary>Synchronization context of the main loop thread; <c>null</c> before the loop starts and after it stops.</summary>
+    public static SynchronizationContext? MainThreadContext { get; internal set; }
+
+    /// <summary>Managed id of the main loop thread; 0 while the loop is not running.</summary>
+    public static int MainThreadId { get; internal set; }
+
+    /// <summary>Whether the calling thread is the running main loop thread.</summary>
+    public static bool IsMainThread =>
+        MainThreadId != 0 && Environment.CurrentManagedThreadId == MainThreadId;
+
+    /// <summary>Registry of asset type ids to serializers; frozen after first use.</summary>
+    /// <remarks>Registered by the main loop before startup; not part of the application surface.</remarks>
+    internal static Dictionary<AssetTypeId, IAssetSerializer> AssetSerializers { get; set; } =
+        new Dictionary<AssetTypeId, IAssetSerializer> { };
 
     /// <summary>Asset worker tuning; read when the worker starts or when a request is submitted.</summary>
     public static class AssetSetting
@@ -50,6 +60,9 @@ public class Application
 
         /// <summary>Maximum asset bytes the render side uploads per frame; 0 disables the limit.</summary>
         public static long MaxUploadBytesPerFrame = 16 * 1024 * 1024;
+
+        /// <summary>Asset library root written by the host before the main loop starts; the runtime loads its table and artifacts from it.</summary>
+        public static string? LibraryPath = null;
     }
 
     /// <summary>Module-level log switches.</summary>

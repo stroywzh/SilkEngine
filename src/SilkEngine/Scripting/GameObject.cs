@@ -49,6 +49,9 @@ public sealed class GameObject
     /// <summary>The transform owned by this entity.</summary>
     public Transform Transform => _transform;
 
+    /// <summary>Attached components in attach order; the transform is not part of this list.</summary>
+    internal IReadOnlyList<Component> Components => _components;
+
     /// <summary>Internal construction entry: only the <see cref="ObjectManager"/> factory calls it.</summary>
     internal GameObject(ObjectCreateToken token)
     {
@@ -143,6 +146,34 @@ public sealed class GameObject
             //TODO: serialization copy; Enabled is a placeholder for now.
         }
 
+        AttachComponent(component);
+        return component;
+    }
+
+    /// <summary>Creates and attaches a component of <paramref name="type"/>; used by scene loading.</summary>
+    /// <exception cref="ArgumentException"><paramref name="type"/> is not a <see cref="Component"/>.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="type"/> has no public <c>(GameObject)</c> constructor.</exception>
+    internal Component AddComponent(Type type)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+
+        Component component = ComponentFactory.Create(this, type);
+        AttachComponent(component);
+        return component;
+    }
+
+    /// <summary>Attaches an already constructed component and runs its mount notifications.</summary>
+    /// <remarks>Call order: attach → <c>AwakeInternal</c> → (when the entity is active)
+    /// <c>OnEnableInternal</c>. The component must already be bound to this entity.</remarks>
+    internal void AttachComponent(Component component)
+    {
+        ArgumentNullException.ThrowIfNull(component);
+
+        if (!ReferenceEquals(component.GameObject, this))
+            throw new InvalidOperationException(
+                "A component can only be attached to the entity that owns it."
+            );
+
         _components.Add(component);
         _snapDirty = true;
 
@@ -151,8 +182,6 @@ public sealed class GameObject
         {
             component.OnEnableInternal();
         }
-
-        return component;
     }
 
     /// <summary>Gets the first attached component of type <typeparamref name="T"/>.</summary>
@@ -165,6 +194,21 @@ public sealed class GameObject
         {
             if (component is T match)
                 return match;
+        }
+
+        return null;
+    }
+
+    /// <summary>Finds an attached component by its CLR type name; the transform matches without being in the list.</summary>
+    internal Component? FindComponent(string typeName)
+    {
+        if (string.Equals(typeName, nameof(Transform), StringComparison.OrdinalIgnoreCase))
+            return _transform;
+
+        foreach (var component in _components)
+        {
+            if (string.Equals(component.GetType().Name, typeName, StringComparison.OrdinalIgnoreCase))
+                return component;
         }
 
         return null;

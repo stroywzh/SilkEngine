@@ -2,37 +2,27 @@ using SilkEngine.Asset.Abstractions;
 
 namespace SilkEngine.Asset;
 
-/// <summary>Base type for engine runtime assets: identity is <c>AssetId</c>, never value equality.</summary>
-/// <remarks>A plain class keeps derived assets from synthesizing record value equality/hash over mutable fields
-/// (arrays, descriptors). Every instance is created with its store-issued handle, so <see cref="AssetId"/> is
-/// always valid; <c>AssetId.Invalid</c> only exists as <c>default(AssetId)</c>. <see cref="Equals(AssetBase?)"/>
-/// is reflexive for every instance.</remarks>
-public abstract class AssetBase : IEquatable<AssetBase>, IAsset
+/// <summary>Base type for engine runtime assets: persistent identity plus the store record's lifetime.</summary>
+/// <remarks>A plain class keeps derived assets from synthesizing record value equality over mutable fields
+/// (arrays, descriptors). The store creates and owns the retention handle; the asset only reads the identity and
+/// lifetime from it, so it never keeps its own record alive.</remarks>
+public abstract class AssetBase : IAsset
 {
-    private AssetHandle _handle;
+    /// <summary>Creates an asset bound to its store-issued retention handle.</summary>
+    protected AssetBase(AssetHandle retention)
+    {
+        ArgumentNullException.ThrowIfNull(retention);
+
+        Guid = retention.Guid;
+        Lifetime = retention.Lifetime;
+    }
 
     /// <summary>Content-side catalog type name of this runtime asset.</summary>
     public abstract string AssetTypeName { get; }
 
-    /// <summary>Creates an asset bound to its store-issued handle.</summary>
-    protected AssetBase(AssetHandle handle)
-    {
-        _handle = handle;
-    }
+    /// <summary>Persistent identity of this asset.</summary>
+    public AssetGuid Guid { get; }
 
-    /// <summary>Identity of this asset, taken from the handle that keeps it alive.</summary>
-    public AssetId AssetId => _handle.Id;
-
-    /// <summary>Handle that keeps this asset alive.</summary>
-    /// <remarks>Set by the loader path and replaced when a released record is revived; dispose it only through
-    /// the internal unload path.</remarks>
-    internal AssetHandle Handle => _handle;
-
-    public bool Equals(AssetBase? other) =>
-        ReferenceEquals(this, other)
-        || (other is not null && AssetId.IsValid && AssetId == other.AssetId);
-
-    public override bool Equals(object? obj) => Equals(obj as AssetBase);
-
-    public override int GetHashCode() => AssetId.GetHashCode();
+    /// <summary>Reference counts of the store record; caller tickets are taken from it.</summary>
+    internal AssetLifetime Lifetime { get; }
 }

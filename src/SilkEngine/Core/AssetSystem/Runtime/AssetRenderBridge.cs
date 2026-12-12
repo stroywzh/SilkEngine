@@ -4,31 +4,27 @@ using SilkEngine.Asset.Abstractions;
 
 namespace SilkEngine.Core.AssetSystem.Runtime;
 
-/// <summary>The render side's single entry point (adapter) for consuming loaded assets.</summary>
-/// <remarks>Ready/released notifications, borrowed asset reads, one-shot payload transfer and render references
-/// all pass through here; render-side code never touches the store or dispatcher directly. The render table
-/// receives this through <see cref="IRenderAssetSource"/> so tests can substitute a fake.</remarks>
-internal sealed class AssetRenderBridge : IRenderAssetSource
+/// <summary>The render side's single entry point for consuming loaded assets.</summary>
+/// <remarks>Ready, retention-released and removed notifications, borrowed asset reads and render pins
+/// (<see cref="AssetHandle{T}"/>) all pass through here; render-side code never touches the store or dispatcher
+/// directly. A render pin is an ordinary caller ticket, so holding it keeps the record alive.</remarks>
+internal sealed class AssetRenderBridge
 {
     /// <summary>Process-wide bridge used by the engine runtime table.</summary>
     internal static AssetRenderBridge Instance { get; } = new();
 
     private AssetRenderBridge() { }
 
-    /// <inheritdoc />
-    public bool TryTakeReady(out AssetId assetId) => AssetIdStore.TryTakeReady(out assetId);
+    internal bool TryTakeReady(out AssetGuid guid) => AssetNotificationStore.TryTakeReady(out guid);
 
-    /// <inheritdoc />
-    public bool TryTakeReleased(out AssetId assetId) => AssetIdStore.TryTakeReleased(out assetId);
+    internal bool TryTakeRetentionReleased(out AssetGuid guid) =>
+        AssetNotificationStore.TryTakeRetentionReleased(out guid);
 
-    /// <inheritdoc />
-    public bool TryTakePinReleased(out AssetId assetId) =>
-        AssetIdStore.TryTakePinReleased(out assetId);
+    internal bool TryTakeRemoved(out AssetGuid guid) => AssetNotificationStore.TryTakeRemoved(out guid);
 
-    /// <inheritdoc />
-    public bool TryGetRenderAsset(AssetId assetId, [MaybeNullWhen(false)] out IAsset asset)
+    internal bool TryGetRenderAsset(AssetGuid guid, [MaybeNullWhen(false)] out IAsset asset)
     {
-        if (AssetSystemHost.Store.TryGet(assetId, out AssetView view))
+        if (AssetSystemHost.Store.TryGet(guid, out AssetView view))
         {
             asset = view.Asset;
             return true;
@@ -38,81 +34,26 @@ internal sealed class AssetRenderBridge : IRenderAssetSource
         return false;
     }
 
-    /// <inheritdoc />
-    public bool TryGetView(AssetId assetId, out AssetView view) =>
-        AssetSystemHost.Store.TryGet(assetId, out view);
+    internal bool TryGetView(AssetGuid guid, out AssetView view) =>
+        AssetSystemHost.Store.TryGet(guid, out view);
 
-    /// <inheritdoc />
-    public bool TryAcquire<T>(AssetId assetId, [MaybeNullWhen(false)] out T asset)
-        where T : IAsset
+    /// <summary>Takes one render pin (caller ticket); the caller must dispose it to release the record.</summary>
+    internal bool TryAcquireHandle(
+        AssetGuid guid,
+        [MaybeNullWhen(false)] out AssetHandle<IAsset> handle
+    )
     {
-        asset = default;
-        if (
-            !AssetSystemHost.Store.TryGet(assetId, out AssetView view)
-            || !view.Lifetime.AddRenderRefCount()
-        )
-            return false;
-
-        if (view.Asset is T typed)
-        {
-            asset = typed;
-            return true;
-        }
-
-        // The reference is useless without the requested type; hand it back.
-        view.Lifetime.ReleaseRenderRef();
-        return false;
+        handle = AssetSystemHost.TryAcquireHandle<IAsset>(guid);
+        return handle is not null;
     }
 
-    /// <inheritdoc />
-    public bool TryTakePayload<T>(AssetId assetId, out T payload)
-        where T : class, IAssetPayload
-    {
-        payload = null!;
-        return AssetSystemHost.Store.TryGet(assetId, out AssetView view)
-            && view.Payload.TryTake<T>(out payload);
-    }
+    internal bool IsRetentionHeld(AssetGuid guid) =>
+        TryGetView(guid, out AssetView view) && view.Lifetime.RetentionCount;
 
-    /// <inheritdoc />
-    public bool TryPeekPayload<T>(AssetId assetId, out T payload)
-        where T : class, IAssetPayload
-    {
-        payload = null!;
-        return AssetSystemHost.Store.TryGet(assetId, out AssetView view)
-            && view.Payload.TryPeek<T>(out payload);
-    }
+    /// <summary>Admitted load requests that have not completed yet: queued plus in-flight decodes.</summary>
+    internal int PendingCount => AssetSystemHost.Dispatcher.PendingCount;
 
-    /// <inheritdoc />
-    public bool IsRetentionCount(AssetId assetId) =>
-        TryGetView(assetId, out AssetView view) && view.Lifetime.RetentionCount;
-
-    /// <inheritdoc />
-    public bool Release(AssetId assetId)
-    {
-        if (AssetSystemHost.Dispatcher.IsOwnerThread)
-        {
-            bool released = AssetSystemHost.Store.ReleaseRenderRef(assetId);
-
-            // The synchronous path must not leave the removal invisible to readers.
-            AssetSystemHost.Store.Commit();
-            return released;
-        }
-
-        // Off the owner thread the release is queued; a stopped pipeline can never apply it.
-        if (!AssetSystemHost.Dispatcher.HasOwner)
-        {
-            Log.Error($"Asset {assetId.Value} release ignored: the asset pipeline is not running.");
-            return false;
-        }
-
-        AssetSystemHost.Dispatcher.Submit(AssetCommand.ReleaseRenderRef(assetId));
-        return true;
-    }
-
-    /// <inheritdoc />
-    public int PendingCount => AssetSystemHost.Dispatcher.PendingCount;
-
-    /// <inheritdoc />
-    public int PendingReleaseCount =>
-        AssetSystemHost.Store.DeferredCount + AssetIdStore.Ready.Count;
+    /// <summary>Assets inside their release window plus ready identities the render side has not taken yet.</summary>
+    internal int PendingReleaseCount =>
+        AssetSystemHost.Store.DeferredCount + AssetNotificationStore.Ready.Count;
 }
