@@ -1,6 +1,6 @@
 using SilkEngine.Asset;
 using SilkEngine.Asset.Abstractions;
-using SilkEngine.Core.AssetSystem.Runtime;
+using SilkEngine.Asset.Internal;
 
 namespace SilkEngine;
 

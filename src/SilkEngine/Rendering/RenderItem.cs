@@ -1,4 +1,4 @@
-using SilkEngine.Rendering.Abstraction;
+
 using SilkEngine.Rendering.Internal;
 
 namespace SilkEngine.Rendering;
@@ -11,7 +11,7 @@ internal enum RenderItemSortMode : byte
 }
 
 /// <summary>A single draw item with a sort key.</summary>
-public readonly struct RenderItem
+public readonly struct RenderItem : IComparable<RenderItem>
 {
     /// <summary>Mesh drawn by this item.</summary>
     public readonly MeshHandle Mesh;
@@ -47,6 +47,9 @@ public readonly struct RenderItem
         SortMode = mode;
         SortKey = RenderItemSortKeyBuilder.Build(mode, queue, depth01, material.Id);
     }
+
+    /// <summary>Orders items by their packed sort key: queue bucket, then material, then depth.</summary>
+    public int CompareTo(RenderItem other) => SortKey.CompareTo(other.SortKey);
 
     /// <summary>Creates an opaque item.</summary>
     /// <param name="q">Queue bucket.</param>

@@ -22,7 +22,7 @@ namespace SilkEngine.Mathematics;
 /// the root namespace apply it through <c>using SilkEngine.Mathematics;</c>.
 /// </para>
 /// <para>
-/// Constraint (MATH-Q-2): every listed component must have the <b>same field type</b> — the generated
+/// Constraint: every listed component must have the <b>same field type</b> — the generated
 /// indexer returns one element type. A mixed-type struct is rejected with diagnostic <c>SRC102</c>
 /// instead of a lossy indexer.
 /// </para>

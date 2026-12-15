@@ -33,7 +33,8 @@ public abstract class EngineThread : IDisposable
     private Thread? _thread;
     // 全引擎长期Thread 公用的 一个生命周期cts。
     // 不允许重启，崩溃后直接处理错误结束，退出程序。
-    // 全生命周期只包含启动->结束（发生无法继续的错误）->退出，不允许重启环
+    // 全生命周期只包含启动->结束（发生无法继续的错误）->退出，不允许重启环。
+    // 该 CTS 与进程同寿，任何单个线程的 Dispose 都不得释放它，否则其他线程的 StopToken 与重启检测都会受影响。
     private static readonly CancellationTokenSource _cts = new();
     private int _state = (int)EngineThreadState.Created;
 
@@ -67,9 +68,16 @@ public abstract class EngineThread : IDisposable
     /// <summary>
     /// Start the host thread
     /// </summary>
-    /// <exception cref="EngineThreadStateException">The host has already been started.</exception>
+    /// <exception cref="EngineThreadStateException">
+    /// The host has already been started, or the engine lifetime has already stopped; restarting is not supported.
+    /// </exception>
     public void Start()
     {
+        if (_cts.IsCancellationRequested)
+            throw new EngineThreadStateException(
+                $"{ThreadName} cannot start: the engine lifetime has already stopped and restarting is not supported."
+            );
+
         if (!TryEnter(EngineThreadState.Starting))
             throw new EngineThreadStateException($"{ThreadName} has already been started.");
 
@@ -129,7 +137,7 @@ public abstract class EngineThread : IDisposable
     }
 
     /// <summary>
-    /// Initialize logic, excute once before <see cref="Run"/>
+    /// Initialization logic, executed once before <see cref="Run"/>.
     /// </summary>
     protected virtual void Initialize() { }
 
@@ -139,7 +147,8 @@ public abstract class EngineThread : IDisposable
     protected abstract void Run();
 
     /// <summary>
-    /// Called when thread shutdown, excute once after <see cref="Run"/>, no matter normal exit or exception happend.
+    /// Called on thread shutdown, executed once after <see cref="Run"/>, whether the loop exited normally or
+    /// with an exception.
     /// </summary>
     protected virtual void Shutdown() { }
 
@@ -150,7 +159,7 @@ public abstract class EngineThread : IDisposable
     }
 
     /// <summary>
-    /// Stop workLoad.
+    /// Requests the thread loop to stop.
     /// </summary>
     public virtual void RequestStop()
     {
@@ -161,7 +170,6 @@ public abstract class EngineThread : IDisposable
             _cts.Cancel();
             Log.Flush();
         }
-        catch (ObjectDisposedException) { }
         finally
         {
             Log.Info($"{ThreadName} Request stop.");
@@ -188,20 +196,14 @@ public abstract class EngineThread : IDisposable
         }
         finally
         {
-            try
-            {
-                WaitForExit();
-            }
-            finally
-            {
-                _cts.Dispose();
-            }
+            // The stop token source is shared by every engine thread and lives for the process lifetime.
+            WaitForExit();
         }
         Log.Info($"{ThreadName} Disposed.");
     }
 
     /// <summary>
-    /// Called after RequestStop at Dispose,use this to dispose res.
+    /// Called after RequestStop during Dispose; release owned resources here.
     /// </summary>
     protected virtual void DisposeCore() { }
 
@@ -215,18 +217,18 @@ public abstract class EngineThread : IDisposable
     }
 
     /// <summary>
-    /// Try enter any state if avalible.
-    /// <br/>return false if target state is unavailable or currently already in.
+    /// Tries to enter <paramref name="target"/> if available.
+    /// <br/>Returns false when the target state is unavailable or already entered.
     /// </summary>
-    /// <param name="target">TargetState</param>
+    /// <param name="target">Target state.</param>
     protected bool TryEnter(EngineThreadState target) => TryEnter((int)target);
 
     /// <summary>
-    /// Try enter any state if avalible.
-    /// <br/>return false if target state is unavailable or currently already in.
+    /// Tries to enter any state if available.
+    /// <br/>Returns false when the target state is unavailable or already entered.
     /// </summary>
-    /// <param name="target">TargetState</param>
-    /// <returns>true if success</returns>
+    /// <param name="target">Target state.</param>
+    /// <returns>True when the transition succeeded.</returns>
     protected bool TryEnter(int target)
     {
         if (target <= (int)EngineThreadState.Created || target > (int)EngineThreadState.Disposed)

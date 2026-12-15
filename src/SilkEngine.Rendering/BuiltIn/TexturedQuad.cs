@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using SilkEngine.Rendering.Abstraction;
+
 
 namespace SilkEngine.Rendering.BuiltIn;
 
@@ -115,9 +115,8 @@ public static class TexturedQuad
     /// <summary>Creates the quad resources with per-draw constants and alpha blending.</summary>
     /// <param name="device">Device that owns the resources.</param>
     /// <returns>Handles to release with <see cref="Destroy"/>.</returns>
-    /// <exception cref="RenderDeviceException">
-    /// The CPU constant layout does not match the std140 block, or shader compilation/linking failed.
-    /// </exception>
+    /// <exception cref="ShaderCompileException">Shader compilation or linking failed.</exception>
+    /// <exception cref="RenderDeviceException">The CPU constant layout does not match the shader block.</exception>
     public static Resources Create(IRenderDevice device)
     {
         if (Unsafe.SizeOf<DrawConstants2D>() != DrawConstants2D.SizeBytes)
@@ -131,16 +130,29 @@ public static class TexturedQuad
             device,
             VertexShaderSource,
             FragmentShaderSource,
-            BlendMode.Alpha
+            BlendMode.Alpha,
+            [
+                new ConstantBlockDesc(
+                    DrawConstants2D.BlockName,
+                    ShaderConstantBindings.Draw,
+                    DrawConstants2D.SizeBytes
+                )
+            ]
         );
     }
 
-    /// <summary>Creates the quad resources without constants, for devices that only implement RHI v1.</summary>
+    /// <summary>Creates the quad resources without constants, for devices that do not support constant buffers.</summary>
     /// <param name="device">Device that owns the resources.</param>
     /// <returns>Handles to release with <see cref="Destroy"/>.</returns>
-    /// <exception cref="RenderDeviceException">Shader compilation or linking failed.</exception>
+    /// <exception cref="ShaderCompileException">Shader compilation or linking failed.</exception>
     public static Resources CreateLegacy(IRenderDevice device) =>
-        CreateResources(device, LegacyVertexShaderSource, LegacyFragmentShaderSource, BlendMode.None);
+        CreateResources(
+            device,
+            LegacyVertexShaderSource,
+            LegacyFragmentShaderSource,
+            BlendMode.None,
+            []
+        );
 
     /// <summary>Binds the quad's pipeline state and vertex buffer for a batch of draws.</summary>
     /// <param name="commands">Writable command buffer of the current frame.</param>
@@ -244,7 +256,8 @@ public static class TexturedQuad
         IRenderDevice device,
         string vertexSource,
         string fragmentSource,
-        BlendMode blend
+        BlendMode blend,
+        ConstantBlockDesc[] constantBlocks
     )
     {
         ArgumentNullException.ThrowIfNull(device);
@@ -265,7 +278,8 @@ public static class TexturedQuad
                         CullMode.None,
                         depthTest: false,
                         depthWrite: false,
-                        blend: blend
+                        blend: blend,
+                        constantBlocks: constantBlocks
                     )
                 );
                 return new Resources(vertexBuffer, pipelineState, shader);

@@ -7,8 +7,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using SilkEngine.Asset;
 using SilkEngine.Asset.Abstractions;
-using SilkEngine.Mathematics;
-using SilkEngine.Scripting;
 
 namespace SilkEngine.Serialization.Reflection;
 

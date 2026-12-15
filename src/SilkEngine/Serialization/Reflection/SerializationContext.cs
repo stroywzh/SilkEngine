@@ -1,5 +1,4 @@
 using SilkEngine.Asset;
-using SilkEngine.Scripting;
 
 namespace SilkEngine.Serialization.Reflection;
 

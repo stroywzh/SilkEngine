@@ -1,44 +1,39 @@
 using System.Collections.Concurrent;
 using SilkEngine.Asset;
 using SilkEngine.Asset.Abstractions;
-using SilkEngine.Core.AssetSystem.Runtime;
-using SilkEngine.Rendering.Abstraction;
+using SilkEngine.Asset.Internal;
+
 
 namespace SilkEngine.Rendering.Assets;
-
-//TODO: 可优化点：一大堆Lock，我感觉有不少都是不必要的。
 
 /// <summary>Render-thread table of device bindings for loaded assets; owns and releases every binding it creates.</summary>
 /// <remarks>Bindings are keyed by asset identity, and each adopted asset keeps an <see cref="AssetHandle{T}"/>
 /// render pin alive until its binding is retired; pipelines and scene code only exchange
 /// <see cref="RenderHandle"/> values. The uploader set is the render-side set of renderable asset types: a loaded
 /// asset of any other type is a data asset and is skipped without a binding. Upload failures are reported through
-/// the metrics and, for textures, a shared 1x1 white fallback; only device contract failures escape into the render
-/// loop and fail the frame.</remarks>
+/// the metrics and, for textures, a shared 1x1 white fallback; a shader whose compilation fails stays unbound and
+/// its materials fall back to the built-in shader. Only device contract failures escape into the render loop and fail
+/// the frame.</remarks>
 public sealed class RenderAssetBindingTable : IRenderResourceTable
 {
-    private const int Rgba32BytesPerPixel = 4;
     private static readonly byte[] WhitePixel = [0xFF, 0xFF, 0xFF, 0xFF];
 
     // Types the default composition must be able to upload; a missing uploader here is an assembly error.
-    private static readonly Type[] BuiltInRenderableTypes = [typeof(Texture), typeof(Mesh)];
+    private static readonly Type[] BuiltInRenderableTypes =
+        [typeof(Texture), typeof(Mesh), typeof(Shader)];
 
     private readonly AssetRenderBridge _source;
-    private readonly Dictionary<Type, IAssetUploader> _uploaders = new();
     private readonly object _gate = new();
-    private readonly List<BindingSlot> _slots = new();
-    private readonly List<int> _freeSlots = new();
-    private readonly Dictionary<AssetGuid, RenderHandle> _handles = new();
+    private readonly RenderBindingStore _store;
+    private readonly AssetUploadScheduler _scheduler;
+    private readonly IAssetUploadHost _uploadHost;
     private readonly Dictionary<AssetGuid, AssetHandle<IAsset>> _pins = new();
     private readonly ConcurrentQueue<RenderHandle> _added = new();
     private readonly ConcurrentQueue<RenderHandle> _removed = new();
-    private readonly List<AssetGuid> _pending = new();
-    private readonly Dictionary<AssetGuid, string> _failed = new();
 
     private IRenderDevice? _device;
     private FallbackTextureBinding? _fallback;
     private bool _disposed;
-    private int _boundCount;
     private int _destroyFailures;
     private int _uploadFailures;
     private int _dropped;
@@ -48,7 +43,10 @@ public sealed class RenderAssetBindingTable : IRenderResourceTable
     /// <exception cref="InvalidOperationException">A built-in renderable type has no uploader.</exception>
     /// TODO:这里之后也可以把这个Uploader解耦掉，这里现在是硬编码的
     public RenderAssetBindingTable()
-        : this(AssetRenderBridge.Instance, new IAssetUploader[] { new TextureUploader(), new MeshUploader() })
+        : this(
+            AssetRenderBridge.Instance,
+            new IAssetUploader[] { new TextureUploader(), new MeshUploader(), new ShaderUploader() }
+        )
     {
         ValidateBuiltInUploaders();
     }
@@ -64,16 +62,9 @@ public sealed class RenderAssetBindingTable : IRenderResourceTable
         ArgumentNullException.ThrowIfNull(uploaders);
 
         _source = source;
-        foreach (IAssetUploader uploader in uploaders)
-        {
-            ArgumentNullException.ThrowIfNull(uploader);
-
-            if (!_uploaders.TryAdd(uploader.AssetType, uploader))
-                throw new ArgumentException(
-                    $"An uploader for '{uploader.AssetType}' is already registered.",
-                    nameof(uploaders)
-                );
-        }
+        _store = new RenderBindingStore(_gate);
+        _scheduler = new AssetUploadScheduler(_gate, uploaders);
+        _uploadHost = new UploadHost(this);
     }
 
     // Startup-time assembly check: a missing built-in uploader fails here instead of warning per asset later.
@@ -81,7 +72,7 @@ public sealed class RenderAssetBindingTable : IRenderResourceTable
     {
         foreach (Type assetType in BuiltInRenderableTypes)
         {
-            if (!_uploaders.ContainsKey(assetType))
+            if (!_scheduler.HasUploader(assetType))
                 throw new InvalidOperationException(
                     $"No uploader is registered for the built-in renderable type '{assetType.Name}'."
                 );
@@ -89,34 +80,13 @@ public sealed class RenderAssetBindingTable : IRenderResourceTable
     }
 
     /// <inheritdoc />
-    public int BoundCount
-    {
-        get
-        {
-            lock (_gate)
-                return _boundCount;
-        }
-    }
+    public int BoundCount => _store.BoundCount;
 
     /// <inheritdoc />
-    public int PendingCount
-    {
-        get
-        {
-            lock (_gate)
-                return _pending.Count;
-        }
-    }
+    public int PendingCount => _scheduler.PendingCount;
 
     /// <inheritdoc />
-    public int FailedCount
-    {
-        get
-        {
-            lock (_gate)
-                return _failed.Count;
-        }
-    }
+    public int FailedCount => _scheduler.FailedCount;
 
     /// <summary>Upload attempts that reported unusable data.</summary>
     internal int UploadFailureCount => Volatile.Read(ref _uploadFailures);
@@ -149,31 +119,11 @@ public sealed class RenderAssetBindingTable : IRenderResourceTable
     }
 
     /// <inheritdoc />
-    public bool IsValid(RenderHandle handle)
-    {
-        if (!handle.IsValid)
-            return false;
-
-        lock (_gate)
-            return TryGetSlot(handle, out BindingSlot slot) && slot.Binding is not null;
-    }
+    public bool IsValid(RenderHandle handle) => _store.IsValid(handle);
 
     /// <inheritdoc />
     public bool TryGetBinding<T>(RenderHandle handle, out T binding)
-        where T : class, IRuntimeBinding
-    {
-        lock (_gate)
-        {
-            if (TryGetSlot(handle, out BindingSlot slot) && slot.Binding is T typed)
-            {
-                binding = typed;
-                return true;
-            }
-        }
-
-        binding = null!;
-        return false;
-    }
+        where T : class, IRuntimeBinding => _store.TryGetBinding(handle, out binding);
 
     /// <inheritdoc />
     public bool TryTakeAdded(out RenderHandle handle) => _added.TryDequeue(out handle);
@@ -183,25 +133,11 @@ public sealed class RenderAssetBindingTable : IRenderResourceTable
 
     /// <inheritdoc />
     public int CollectBindings<T>(List<T> destination)
-        where T : class, IRuntimeBinding
-    {
-        ArgumentNullException.ThrowIfNull(destination);
+        where T : class, IRuntimeBinding => _store.CollectBindings(destination);
 
-        int collected = 0;
-        lock (_gate)
-        {
-            for (int i = 0; i < _slots.Count; i++)
-            {
-                if (_slots[i].Binding is T typed)
-                {
-                    destination.Add(typed);
-                    collected++;
-                }
-            }
-        }
-
-        return collected;
-    }
+    /// <inheritdoc />
+    public bool TryGetBinding<T>(AssetGuid assetId, out T binding)
+        where T : class, IRuntimeBinding => _store.TryGetBinding(assetId, out binding);
 
     /// <summary>Retires one handle and releases its render pin; the asset is not queued for another upload.</summary>
     /// <returns><c>true</c> when the handle was live; otherwise nothing changes.</returns>
@@ -212,7 +148,12 @@ public sealed class RenderAssetBindingTable : IRenderResourceTable
         ObjectDisposedException.ThrowIf(_disposed, this);
 
         if (
-            !TryTakeHandle(handle, out AssetGuid guid, out IRuntimeBinding binding, out bool owned)
+            !_store.TryTakeByHandle(
+                handle,
+                out AssetGuid guid,
+                out IRuntimeBinding binding,
+                out bool owned
+            )
         )
             return false;
 
@@ -221,7 +162,7 @@ public sealed class RenderAssetBindingTable : IRenderResourceTable
         DropPin(guid);
 
         // No retry: record the failure and give textures the fallback; a later Unload + Load recovers the asset.
-        TryMarkFailed(guid, "the render side invalidated the binding");
+        _scheduler.TryMarkFailed(guid, "the render side invalidated the binding");
         if (
             _source.TryGetView(guid, out AssetView view)
             && view.Asset is Texture
@@ -245,22 +186,21 @@ public sealed class RenderAssetBindingTable : IRenderResourceTable
         EnsureDevice(device);
         _disposed = true;
 
-        var teardown = new List<(AssetGuid Guid, IRuntimeBinding Binding, bool Owned)>();
+        List<(AssetGuid Guid, IRuntimeBinding Binding, bool Owned)> teardown;
+        int pins;
+        List<AssetHandle<IAsset>>? pinHandles = null;
+        int failed;
         lock (_gate)
         {
-            for (int i = 0; i < _slots.Count; i++)
-            {
-                BindingSlot slot = _slots[i];
-                if (slot.Binding is not { } binding)
-                    continue;
+            teardown = _store.TakeAll();
+            failed = _scheduler.FailedCount;
+            _scheduler.Clear();
 
-                teardown.Add((slot.Asset, binding, slot.Owned));
-                slot.Binding = null;
-                slot.Owned = false;
-                slot.Asset = AssetGuid.Invalid;
-                slot.Generation = NextGeneration(slot.Generation);
-                _freeSlots.Add(i);
-                _boundCount--;
+            pins = _pins.Count;
+            if (pins > 0)
+            {
+                pinHandles = new List<AssetHandle<IAsset>>(_pins.Values);
+                _pins.Clear();
             }
         }
 
@@ -273,25 +213,6 @@ public sealed class RenderAssetBindingTable : IRenderResourceTable
         _fallback = null;
         if (fallback is not null)
             DestroyQuietly(device, fallback, owned: true);
-
-        int pins;
-        List<AssetHandle<IAsset>>? pinHandles = null;
-        int failed;
-        lock (_gate)
-        {
-            failed = _failed.Count;
-            _handles.Clear();
-            _pending.Clear();
-            _failed.Clear();
-            _boundCount = 0;
-
-            pins = _pins.Count;
-            if (pins > 0)
-            {
-                pinHandles = new List<AssetHandle<IAsset>>(_pins.Values);
-                _pins.Clear();
-            }
-        }
 
         if (pinHandles is not null)
         {
@@ -322,7 +243,7 @@ public sealed class RenderAssetBindingTable : IRenderResourceTable
 
 #if DEBUG
         System.Diagnostics.Debug.Assert(
-            _handles.Count == 0 && _pending.Count == 0 && _boundCount == 0 && _pins.Count == 0,
+            _store.BoundCount == 0 && _scheduler.PendingCount == 0 && _pins.Count == 0,
             "RenderAssetBindingTable left state behind after Dispose."
         );
 #endif
@@ -336,11 +257,11 @@ public sealed class RenderAssetBindingTable : IRenderResourceTable
             if (_source.IsRetentionHeld(guid))
                 continue;
 
-            RemovePending(guid);
-            ClearFailed(guid);
+            _scheduler.RemovePending(guid);
+            _scheduler.ClearFailed(guid);
 
             if (
-                TryRemoveHandle(
+                _store.TryRemoveByAsset(
                     guid,
                     out RenderHandle handle,
                     out IRuntimeBinding binding,
@@ -361,8 +282,8 @@ public sealed class RenderAssetBindingTable : IRenderResourceTable
     {
         while (_source.TryTakeRemoved(out AssetGuid guid))
         {
-            RemovePending(guid);
-            ClearFailed(guid);
+            _scheduler.RemovePending(guid);
+            _scheduler.ClearFailed(guid);
 
             // A removed record no longer has a binding or a pin; any residue is bookkeeping only.
             DropPin(guid);
@@ -374,12 +295,12 @@ public sealed class RenderAssetBindingTable : IRenderResourceTable
         while (_source.TryTakeReady(out AssetGuid guid))
         {
             // A revived record re-announces its id: drop a previous fallback and retry the upload.
-            if (ClearFailed(guid))
+            if (_scheduler.ClearFailed(guid))
             {
                 RetireFallback(device, guid);
             }
 
-            if (IsBound(guid) || IsPending(guid))
+            if (IsBound(guid) || _scheduler.IsPending(guid))
                 continue;
 
             if (!_source.TryAcquireHandle(guid, out AssetHandle<IAsset>? pin))
@@ -391,97 +312,13 @@ public sealed class RenderAssetBindingTable : IRenderResourceTable
             lock (_gate)
                 _pins[guid] = pin;
 
-            AddPending(guid);
+            _scheduler.AddPending(guid);
         }
     }
 
     private void UploadPending(IRenderDevice device)
     {
-        int maxAttempts = Application.AssetSetting.MaxUploadsPerFrame;
-        long maxBytes = Application.AssetSetting.MaxUploadBytesPerFrame;
-        int attempts = 0;
-        long bytes = 0;
-        int deferred = 0;
-
-        int index = 0;
-        while (index < _pending.Count)
-        {
-            if (maxAttempts > 0 && attempts >= maxAttempts)
-            {
-                deferred = _pending.Count - index;
-                break;
-            }
-
-            AssetGuid guid = _pending[index];
-
-            if (!_source.TryGetView(guid, out AssetView view))
-            {
-                // The record left the store between the ready notification and this attempt.
-                Interlocked.Increment(ref _dropped);
-                DropPin(guid);
-                RemovePendingAt(index);
-                continue;
-            }
-
-            IAsset asset = view.Asset;
-
-            if (IsBound(guid))
-            {
-                RemovePendingAt(index);
-                continue;
-            }
-
-            if (!_uploaders.TryGetValue(asset.GetType(), out IAssetUploader? uploader))
-            {
-                // A data asset (for example a Scene) has no render representation; skipping it is normal.
-                DropPin(guid);
-                RemovePendingAt(index);
-                continue;
-            }
-
-            long estimate = EstimateUploadBytes(asset);
-            if (maxBytes > 0 && bytes + estimate > maxBytes && bytes > 0)
-            {
-                deferred = _pending.Count - index;
-                break;
-            }
-
-            attempts++;
-            bytes += estimate;
-
-            IRuntimeBinding binding;
-            AssetUploadResult result;
-            var context = new AssetUploadContext(view, device);
-            try
-            {
-                result = uploader.TryUpload(in context, out binding);
-            }
-            catch
-            {
-                // Device and contract failures fail the frame instead of turning into a silent fallback.
-                DropPin(guid);
-                RemovePendingAt(index);
-                throw;
-            }
-            finally
-            {
-                // The payload is one-shot: decoded pixels are only valid inside the upload call.
-                view.Payload.Consume();
-            }
-
-            if (result == AssetUploadResult.Uploaded && binding is not null)
-            {
-                AddBinding(guid, binding, owned: true);
-                RemovePendingAt(index);
-                continue;
-            }
-
-            DropPin(guid);
-            RecordUploadFailure(device, guid, asset, uploader);
-            RemovePendingAt(index);
-        }
-
-        Volatile.Write(ref _budgetDeferred, deferred);
+        Volatile.Write(ref _budgetDeferred, _scheduler.UploadPending(device, _uploadHost));
     }
 
     // Releases one render pin; the record may then become removable by the store.
@@ -507,12 +344,17 @@ public sealed class RenderAssetBindingTable : IRenderResourceTable
         Interlocked.Increment(ref _uploadFailures);
 
         string reason = $"{uploader.GetType().Name} could not upload '{asset.GetType().Name}'";
-        if (TryMarkFailed(assetId, reason))
+        if (_scheduler.TryMarkFailed(assetId, reason))
         {
             Log.Warning(
-                asset is Texture
-                    ? $"Asset {assetId.Value} upload failed: {reason}; drawing the fallback texture instead."
-                    : $"Asset {assetId.Value} upload failed: {reason}; the asset stays unbound."
+                asset switch
+                {
+                    Texture =>
+                        $"Asset {assetId.Value} upload failed: {reason}; drawing the fallback texture instead.",
+                    Shader =>
+                        $"Asset {assetId.Value} upload failed: {reason}; materials using it fall back to the built-in shader.",
+                    _ => $"Asset {assetId.Value} upload failed: {reason}; the asset stays unbound.",
+                }
             );
         }
 
@@ -541,7 +383,7 @@ public sealed class RenderAssetBindingTable : IRenderResourceTable
     private void RetireFallback(IRenderDevice device, AssetGuid assetId)
     {
         if (
-            !TryRemoveHandle(
+            !_store.TryRemoveByAsset(
                 assetId,
                 out RenderHandle handle,
                 out IRuntimeBinding binding,
@@ -556,115 +398,10 @@ public sealed class RenderAssetBindingTable : IRenderResourceTable
 
     private RenderHandle AddBinding(AssetGuid assetId, IRuntimeBinding binding, bool owned)
     {
-        RenderHandle handle;
-        lock (_gate)
-        {
-            int index;
-            if (_freeSlots.Count > 0)
-            {
-                index = _freeSlots[^1];
-                _freeSlots.RemoveAt(_freeSlots.Count - 1);
-            }
-            else
-            {
-                index = _slots.Count;
-                _slots.Add(new BindingSlot());
-            }
-
-            BindingSlot slot = _slots[index];
-            slot.Generation = NextGeneration(slot.Generation);
-            slot.Binding = binding;
-            slot.Owned = owned;
-            slot.Asset = assetId;
-
-            handle = new RenderHandle((uint)index, slot.Generation);
-            _handles[assetId] = handle;
-            _boundCount++;
-        }
-
+        RenderHandle handle = _store.Add(assetId, binding, owned);
         _added.Enqueue(handle);
         return handle;
     }
-
-    private bool TryRemoveHandle(
-        AssetGuid assetId,
-        out RenderHandle handle,
-        out IRuntimeBinding binding,
-        out bool owned
-    )
-    {
-        lock (_gate)
-        {
-            if (!_handles.Remove(assetId, out handle) || !TryGetSlot(handle, out BindingSlot slot))
-            {
-                binding = null!;
-                owned = false;
-                return false;
-            }
-
-            binding = slot.Binding!;
-            owned = slot.Owned;
-            RetireSlot(handle.Slot, slot);
-            return true;
-        }
-    }
-
-    private bool TryTakeHandle(
-        RenderHandle handle,
-        out AssetGuid assetId,
-        out IRuntimeBinding binding,
-        out bool owned
-    )
-    {
-        lock (_gate)
-        {
-            if (!TryGetSlot(handle, out BindingSlot slot))
-            {
-                assetId = AssetGuid.Invalid;
-                binding = null!;
-                owned = false;
-                return false;
-            }
-
-            assetId = slot.Asset;
-            binding = slot.Binding!;
-            owned = slot.Owned;
-            _handles.Remove(assetId);
-            RetireSlot(handle.Slot, slot);
-            return true;
-        }
-    }
-
-    private void RetireSlot(uint index, BindingSlot slot)
-    {
-        slot.Binding = null;
-        slot.Owned = false;
-        slot.Asset = AssetGuid.Invalid;
-        slot.Generation = NextGeneration(slot.Generation);
-        _freeSlots.Add((int)index);
-        _boundCount--;
-    }
-
-    private bool TryGetSlot(RenderHandle handle, out BindingSlot slot)
-    {
-        slot = null!;
-        if (!handle.IsValid)
-            return false;
-
-        int index = (int)handle.Slot;
-        if (index < 0 || index >= _slots.Count)
-            return false;
-
-        BindingSlot candidate = _slots[index];
-        if (candidate.Generation != handle.Generation || candidate.Binding is null)
-            return false;
-
-        slot = candidate;
-        return true;
-    }
-
-    private static uint NextGeneration(uint generation) =>
-        generation == uint.MaxValue ? 1u : generation + 1u;
 
     private void DestroyQuietly(IRenderDevice device, IRuntimeBinding binding, bool owned)
     {
@@ -683,17 +420,6 @@ public sealed class RenderAssetBindingTable : IRenderResourceTable
         }
     }
 
-    /// 这里用于估计上传的byte数量，后续增加内容的时候直接改switch就行，这里必须是hardcode来处理各种实际情况
-    private static long EstimateUploadBytes(IAsset asset) =>
-        asset switch
-        {
-            Texture texture => (long)texture.Width * texture.Height * Rgba32BytesPerPixel,
-            Mesh mesh =>
-                (long)mesh.VertexCount * mesh.VertexStride
-                + (long)mesh.IndexCount * (mesh.IndexFormat == IndexFormat.UInt16 ? 2 : 4),
-            _ => 0L,
-        };
-
     private void EnsureDevice(IRenderDevice device)
     {
         IRenderDevice? recorded = _device;
@@ -709,52 +435,35 @@ public sealed class RenderAssetBindingTable : IRenderResourceTable
             );
     }
 
-    private bool IsBound(AssetGuid assetId)
-    {
-        lock (_gate)
-            return _handles.ContainsKey(assetId);
-    }
+    private bool IsBound(AssetGuid assetId) => _store.IsBound(assetId);
 
-    private bool IsPending(AssetGuid assetId) => _pending.Contains(assetId);
-
-    private void AddPending(AssetGuid assetId)
+    // Adapts the table's bridge, pin, fallback and metrics operations to the upload scheduler.
+    private sealed class UploadHost : IAssetUploadHost
     {
-        lock (_gate)
+        private readonly RenderAssetBindingTable _table;
+
+        internal UploadHost(RenderAssetBindingTable table)
         {
-            if (!_pending.Contains(assetId))
-                _pending.Add(assetId);
+            _table = table;
         }
-    }
 
-    private void RemovePending(AssetGuid assetId)
-    {
-        lock (_gate)
-            _pending.Remove(assetId);
-    }
+        bool IAssetUploadHost.TryGetView(AssetGuid assetId, out AssetView view) =>
+            _table._source.TryGetView(assetId, out view);
 
-    private void RemovePendingAt(int index)
-    {
-        lock (_gate)
-            _pending.RemoveAt(index);
-    }
+        bool IAssetUploadHost.IsBound(AssetGuid assetId) => _table.IsBound(assetId);
 
-    private bool TryMarkFailed(AssetGuid assetId, string reason)
-    {
-        lock (_gate)
-            return _failed.TryAdd(assetId, reason);
-    }
+        void IAssetUploadHost.DropPin(AssetGuid assetId) => _table.DropPin(assetId);
 
-    private bool ClearFailed(AssetGuid assetId)
-    {
-        lock (_gate)
-            return _failed.Remove(assetId);
-    }
+        void IAssetUploadHost.CountDropped() => Interlocked.Increment(ref _table._dropped);
 
-    private sealed class BindingSlot
-    {
-        internal uint Generation;
-        internal IRuntimeBinding? Binding;
-        internal bool Owned;
-        internal AssetGuid Asset;
+        void IAssetUploadHost.AddUploadedBinding(AssetGuid assetId, IRuntimeBinding binding) =>
+            _table.AddBinding(assetId, binding, owned: true);
+
+        void IAssetUploadHost.ReportUploadFailure(
+            IRenderDevice device,
+            AssetGuid assetId,
+            IAsset asset,
+            IAssetUploader uploader
+        ) => _table.RecordUploadFailure(device, assetId, asset, uploader);
     }
 }

@@ -1,4 +1,9 @@
 using SilkEngine.Editor.Asset.Abstractions;
+using SilkEngine.Editor.Asset.Importing.Formats.Material;
+using SilkEngine.Editor.Asset.Importing.Formats.Mesh;
+using SilkEngine.Editor.Asset.Importing.Formats.Scene;
+using SilkEngine.Editor.Asset.Importing.Formats.Shader;
+using SilkEngine.Editor.Asset.Importing.Formats.Texture;
 
 namespace SilkEngine.Editor.Asset.Importing;
 
@@ -50,11 +55,14 @@ internal static class AssetImporterRegistry
             return s_importers.TryGetValue(normalized, out importer!);
     }
 
-    /// <summary>Registers the built-in importers (PNG texture, OBJ mesh and scene today).</summary>
+    /// <summary>Registers the built-in importers (PNG texture, OBJ mesh, shader, material, prefab and scene today).</summary>
     public static void RegisterDefaults()
     {
         Register(new PngAssetImporter());
         Register(new ObjMeshImporter());
+        Register(new ShaderAssetImporter());
+        Register(new MaterialAssetImporter());
+        Register(new PrefabAssetImporter());
         Register(new SceneAssetImporter());
     }
 

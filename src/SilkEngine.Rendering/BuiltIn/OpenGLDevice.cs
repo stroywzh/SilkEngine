@@ -2,35 +2,30 @@ using Silk.NET.Core.Contexts;
 using Silk.NET.OpenGL;
 using Silk.NET.Windowing;
 using SilkEngine.Asset;
-using SilkEngine.Rendering.Abstraction;
+
 
 namespace SilkEngine.Rendering.BuiltIn;
 
 /// <summary>GL command implementation: the only place that talks to the GL API for draw/state/resource work.</summary>
 /// <remarks>
 /// <para>
-/// Context, presentation and window ownership live in <see cref="OpenGLDevice"/>; this type keeps
-/// only the GL objects it creates and receives the device instead of a raw context, so every GL call
-/// stays on the device's render thread.
+/// The device owns the initialized window and its GL context, presents frames and keeps the GL objects it
+/// creates; every GL call stays on the device's render thread.
 /// </para>
 /// <para>
 /// Resource scope is the minimum viable set: buffers, 2D RGBA8 textures, linked
 /// shader programs and one pipeline state. Samplers, MRT, compute and indirect are out of scope.
-/// Capabilities that are not implemented throw <see cref="NotSupportedException"/> (G7).
+/// Capabilities that are not implemented throw <see cref="NotSupportedException"/>.
 /// </para>
 /// </remarks>
-internal sealed unsafe class OpenGLDevice : IRenderDeviceV2
+internal sealed unsafe class OpenGLDevice : IConstantBufferBindingDevice
 {
     // GL enums used for uniform-buffer binding; kept as literals so the device does not depend on
     // optional Silk.NET enum members.
     private const int GlUniformBufferOffsetAlignment = 0x8A34;
     private const int GlUniformBlockDataSize = 0x8A40;
 
-    // Uniform block name shared with the built-in textured shader; its std140 size is fixed at 32 B.
-    private const string DrawConstantsBlockName = "DrawConstants";
-    private const int DrawConstantsBlockSize = 32;
-
-    // Prototype shader: used when a draw happens without a pipeline state (REV-051). The prototype
+    // Prototype shader: used when a draw happens without a pipeline state. The prototype
     // geometry itself lives in BuiltIn/DebugTriangle.cs and is bound by the pipeline.
     private const string PrototypeVertexShaderSource = """
         #version 330
@@ -66,6 +61,7 @@ internal sealed unsafe class OpenGLDevice : IRenderDeviceV2
     private uint _boundVertexBuffer;
     private IndexFormat _indexFormat = IndexFormat.UInt32;
     private PrimitiveType _topology = PrimitiveType.Triangles;
+    private bool _depthWrite;
 
     private uint _prototypeProgram;
     private bool _hasPipelineState;
@@ -109,14 +105,17 @@ internal sealed unsafe class OpenGLDevice : IRenderDeviceV2
 
     public void ClearColor(Color color)
     {
-        _gl.ClearColor(color.R / 255f, color.G / 255f, color.B / 255f, color.A / 255f);
+        _gl.ClearColor(color.R, color.G, color.B, color.A);
         _gl.Clear(ClearBufferMask.ColorBufferBit);
     }
 
     public void ClearDepth(float depth)
     {
+        // A depth clear obeys the depth write mask, which belongs to the last applied pipeline state.
+        _gl.DepthMask(true);
         _gl.ClearDepth(depth);
         _gl.Clear(ClearBufferMask.DepthBufferBit);
+        _gl.DepthMask(_depthWrite);
     }
 
     // ───────────────────────── resources (MVS) ─────────────────────────
@@ -156,7 +155,7 @@ internal sealed unsafe class OpenGLDevice : IRenderDeviceV2
         }
         if ((long)offsetBytes + data.Length > record.SizeBytes)
         {
-            // REN-N-04: the documented contract is enforced, not just the negative-offset case.
+            // The documented contract is enforced, not just the negative-offset case.
             throw new ArgumentOutOfRangeException(
                 nameof(data),
                 data.Length,
@@ -188,17 +187,13 @@ internal sealed unsafe class OpenGLDevice : IRenderDeviceV2
         _gl.DeleteBuffer(buffer.Id);
     }
 
-    public void BindVertexBuffer(BufferHandle buffer, uint stride)
+    public void BindVertexBuffer(BufferHandle buffer, uint stride) =>
+        BindVertexBuffer(buffer, stride, VertexLayout.Position2);
+
+    public void BindVertexBuffer(BufferHandle buffer, uint stride, VertexLayout layout)
     {
-        if (stride == 0)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(stride),
-                "Vertex stride must be positive."
-            );
-        }
-        // REN-N-05: a vertex buffer must actually be a Vertex buffer; index/uniform buffers are
-        // rejected instead of silently binding the wrong target.
+        // Boundary: an unknown or non-vertex handle, or a stride that does not match the layout, is a
+        // caller error and must not silently bind the wrong attribute state.
         if (!_buffers.TryGetValue(buffer.Id, out var record) || record.Usage != BufferUsage.Vertex)
         {
             throw new ArgumentException(
@@ -207,12 +202,64 @@ internal sealed unsafe class OpenGLDevice : IRenderDeviceV2
             );
         }
 
-        // Prototype convention: attribute 0 is the position, two floats at offset 0.
         EnsureUserVertexArray();
         _gl.BindBuffer(BufferTargetARB.ArrayBuffer, buffer.Id);
-        _gl.VertexAttribPointer(0, 2, VertexAttribPointerType.Float, false, stride, (void*)0);
-        _gl.EnableVertexAttribArray(0);
+
+        switch (layout)
+        {
+            case VertexLayout.Position2:
+                RequireStride(stride, VertexLayouts.Position2StrideBytes, layout);
+                _gl.VertexAttribPointer(0, 2, VertexAttribPointerType.Float, false, stride, (void*)0);
+                _gl.EnableVertexAttribArray(0);
+                _gl.DisableVertexAttribArray(1);
+                _gl.DisableVertexAttribArray(2);
+                break;
+
+            case VertexLayout.Position3Normal3UV2:
+                RequireStride(stride, VertexLayouts.Position3Normal3UV2StrideBytes, layout);
+                _gl.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, stride, (void*)0);
+                _gl.EnableVertexAttribArray(0);
+                _gl.VertexAttribPointer(
+                    1,
+                    3,
+                    VertexAttribPointerType.Float,
+                    false,
+                    stride,
+                    (void*)(3 * sizeof(float))
+                );
+                _gl.EnableVertexAttribArray(1);
+                _gl.VertexAttribPointer(
+                    2,
+                    2,
+                    VertexAttribPointerType.Float,
+                    false,
+                    stride,
+                    (void*)(6 * sizeof(float))
+                );
+                _gl.EnableVertexAttribArray(2);
+                break;
+
+            default:
+                throw new ArgumentOutOfRangeException(
+                    nameof(layout),
+                    layout,
+                    "Unknown vertex layout."
+                );
+        }
+
         _boundVertexBuffer = buffer.Id;
+    }
+
+    private static void RequireStride(uint stride, int expectedBytes, VertexLayout layout)
+    {
+        if (stride != expectedBytes)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(stride),
+                stride,
+                $"Layout {layout} requires a stride of {expectedBytes} B."
+            );
+        }
     }
 
     public void BindConstantBuffer(
@@ -369,7 +416,7 @@ internal sealed unsafe class OpenGLDevice : IRenderDeviceV2
 
     public void BindTexture(uint slot, TextureHandle texture)
     {
-        // REN-N-07: unknown handles are rejected like buffer/shader/pipeline handles are.
+        // Unknown handles are rejected like buffer/shader/pipeline handles are.
         if (!_textures.Contains(texture.Id))
         {
             throw new ArgumentException("Unknown texture handle.", nameof(texture));
@@ -386,29 +433,38 @@ internal sealed unsafe class OpenGLDevice : IRenderDeviceV2
             throw new ArgumentException("Shader sources must not be empty.", nameof(desc));
         }
 
-        var vertex = CompileShader(ShaderType.VertexShader, desc.VertexSource);
-        var fragment = CompileShader(ShaderType.FragmentShader, desc.FragmentSource);
-
-        var program = _gl.CreateProgram();
-        _gl.AttachShader(program, vertex);
-        _gl.AttachShader(program, fragment);
-        _gl.LinkProgram(program);
-
-        _gl.GetProgram(program, ProgramPropertyARB.LinkStatus, out var linked);
-        if (linked == 0)
+        uint vertex = CompileShader(ShaderType.VertexShader, desc.VertexSource);
+        uint fragment = 0;
+        uint program = 0;
+        try
         {
-            var log = _gl.GetProgramInfoLog(program);
-            _gl.DeleteProgram(program);
-            throw new RenderDeviceException($"Shader link failed: {log}");
+            fragment = CompileShader(ShaderType.FragmentShader, desc.FragmentSource);
+            program = _gl.CreateProgram();
+            _gl.AttachShader(program, vertex);
+            _gl.AttachShader(program, fragment);
+            _gl.LinkProgram(program);
+
+            _gl.GetProgram(program, ProgramPropertyARB.LinkStatus, out var linked);
+            if (linked == 0)
+                throw new ShaderCompileException($"Shader link failed: {_gl.GetProgramInfoLog(program)}");
+
+            _gl.DetachShader(program, vertex);
+            _gl.DetachShader(program, fragment);
+            _shaders.Add(program);
+            return new ShaderHandle(program);
         }
-
-        _gl.DetachShader(program, vertex);
-        _gl.DetachShader(program, fragment);
-        _gl.DeleteShader(vertex);
-        _gl.DeleteShader(fragment);
-
-        _shaders.Add(program);
-        return new ShaderHandle(program);
+        catch
+        {
+            if (program != 0)
+                _gl.DeleteProgram(program);
+            throw;
+        }
+        finally
+        {
+            if (fragment != 0)
+                _gl.DeleteShader(fragment);
+            _gl.DeleteShader(vertex);
+        }
     }
 
     public PipelineStateHandle CreatePipelineState(in PipelineStateDesc desc)
@@ -418,9 +474,14 @@ internal sealed unsafe class OpenGLDevice : IRenderDeviceV2
             throw new ArgumentException("Unknown shader handle.", nameof(desc));
         }
 
+        // Bind before registering: a mismatched block must fail creation, not leave a broken state behind.
+        foreach (ConstantBlockDesc block in desc.ConstantBlocks.Span)
+        {
+            BindConstantBlock(desc.Shader.Id, block);
+        }
+
         var id = _nextPipelineId++;
         _pipelines.Add(id, desc);
-        BindDrawConstantsBlock(desc.Shader.Id);
         return new PipelineStateHandle(id);
     }
 
@@ -452,7 +513,8 @@ internal sealed unsafe class OpenGLDevice : IRenderDeviceV2
         {
             _gl.Disable(EnableCap.DepthTest);
         }
-        _gl.DepthMask(pipeline.DepthWrite);
+        _depthWrite = pipeline.DepthWrite;
+        _gl.DepthMask(_depthWrite);
         ApplyBlend(pipeline.Blend);
 
         _topology =
@@ -500,13 +562,15 @@ internal sealed unsafe class OpenGLDevice : IRenderDeviceV2
     public void DestroyPipelineState(PipelineStateHandle pipelineState) =>
         _pipelines.Remove(pipelineState.Id);
 
-    /// <summary>Binds the draw-constant block of a program and validates its std140 size.</summary>
-    private void BindDrawConstantsBlock(uint program)
+    /// <summary>Binds a uniform block declared by a program and validates its actual size.</summary>
+    private void BindConstantBlock(uint program, in ConstantBlockDesc block)
     {
-        uint blockIndex = _gl.GetUniformBlockIndex(program, DrawConstantsBlockName);
+        uint blockIndex = _gl.GetUniformBlockIndex(program, block.Name);
         if (blockIndex == uint.MaxValue)
         {
-            return; // The program does not read draw constants (for example the white triangle).
+            throw new RenderDeviceException(
+                $"Shader does not declare the uniform block '{block.Name}'."
+            );
         }
 
         int blockSize = _gl.GetActiveUniformBlock(
@@ -514,14 +578,14 @@ internal sealed unsafe class OpenGLDevice : IRenderDeviceV2
             blockIndex,
             (UniformBlockPName)GlUniformBlockDataSize
         );
-        if (blockSize != DrawConstantsBlockSize)
+        if (blockSize != block.SizeBytes)
         {
             throw new RenderDeviceException(
-                $"Uniform block '{DrawConstantsBlockName}' is {blockSize} B; expected {DrawConstantsBlockSize} B (std140 two vec4)."
+                $"Uniform block '{block.Name}' is {blockSize} B; expected {block.SizeBytes} B."
             );
         }
 
-        _gl.UniformBlockBinding(program, blockIndex, ShaderConstantBindings.Draw);
+        _gl.UniformBlockBinding(program, blockIndex, block.Binding);
     }
 
     // ───────────────────────── drawing ─────────────────────────
@@ -535,8 +599,8 @@ internal sealed unsafe class OpenGLDevice : IRenderDeviceV2
         }
         if (_boundVertexBuffer == 0)
         {
-            // REN-N-06: indexed drawing without a bound vertex buffer would silently read the debug
-            // triangle's attribute state; fail instead of drawing the wrong geometry.
+            // Indexed drawing without a bound vertex buffer would silently read the debug triangle's
+            // attribute state; fail instead of drawing the wrong geometry.
             throw new InvalidOperationException(
                 "DrawIndexed requires a bound vertex buffer (call BindVertexBuffer first)."
             );
@@ -549,8 +613,9 @@ internal sealed unsafe class OpenGLDevice : IRenderDeviceV2
             _indexFormat == IndexFormat.UInt16
                 ? DrawElementsType.UnsignedShort
                 : DrawElementsType.UnsignedInt;
-        var offset = (nint)(startIndex * elementSize);
-        _gl.DrawElementsBaseVertex(_topology, (uint)indexCount, type, in offset, baseVertex);
+        // The element-buffer argument is a byte offset, so pass it through the pointer overload.
+        var offset = (void*)(nint)(startIndex * elementSize);
+        _gl.DrawElementsBaseVertex(_topology, (uint)indexCount, type, offset, baseVertex);
     }
 
     /// <summary>Draws from the currently bound vertex buffer.</summary>
@@ -564,7 +629,7 @@ internal sealed unsafe class OpenGLDevice : IRenderDeviceV2
         {
             throw new InvalidOperationException(
                 "Draw requires a bound vertex buffer (bind one, or record the prototype triangle "
-                    + "through BuiltInPipeline)."
+                    + "through LegacyDemoPipeline)."
             );
         }
 
@@ -585,29 +650,42 @@ internal sealed unsafe class OpenGLDevice : IRenderDeviceV2
         if (_prototypeProgram != 0)
             return _prototypeProgram;
 
-        var vertex = CompileShader(ShaderType.VertexShader, PrototypeVertexShaderSource);
-        var fragment = CompileShader(ShaderType.FragmentShader, PrototypeFragmentShaderSource);
-
-        var program = _gl.CreateProgram();
-        _gl.AttachShader(program, vertex);
-        _gl.AttachShader(program, fragment);
-        _gl.LinkProgram(program);
-
-        _gl.GetProgram(program, ProgramPropertyARB.LinkStatus, out var linked);
-        if (linked == 0)
+        uint vertex = CompileShader(ShaderType.VertexShader, PrototypeVertexShaderSource);
+        uint fragment = 0;
+        uint program = 0;
+        try
         {
-            throw new RenderDeviceException(
-                $"Prototype shader link failed: {_gl.GetProgramInfoLog(program)}"
-            );
+            fragment = CompileShader(ShaderType.FragmentShader, PrototypeFragmentShaderSource);
+            program = _gl.CreateProgram();
+            _gl.AttachShader(program, vertex);
+            _gl.AttachShader(program, fragment);
+            _gl.LinkProgram(program);
+
+            _gl.GetProgram(program, ProgramPropertyARB.LinkStatus, out var linked);
+            if (linked == 0)
+            {
+                throw new ShaderCompileException(
+                    $"Prototype shader link failed: {_gl.GetProgramInfoLog(program)}"
+                );
+            }
+
+            _gl.DetachShader(program, vertex);
+            _gl.DetachShader(program, fragment);
+            _prototypeProgram = program;
+            return program;
         }
-
-        _gl.DetachShader(program, vertex);
-        _gl.DetachShader(program, fragment);
-        _gl.DeleteShader(vertex);
-        _gl.DeleteShader(fragment);
-
-        _prototypeProgram = program;
-        return program;
+        catch
+        {
+            if (program != 0)
+                _gl.DeleteProgram(program);
+            throw;
+        }
+        finally
+        {
+            if (fragment != 0)
+                _gl.DeleteShader(fragment);
+            _gl.DeleteShader(vertex);
+        }
     }
 
     /// <summary>Not implemented by the built-in device.</summary>
@@ -714,6 +792,7 @@ internal sealed unsafe class OpenGLDevice : IRenderDeviceV2
 
         _hasPipelineState = false;
         _boundVertexBuffer = 0;
+        _depthWrite = false;
     }
 
     private void EnsureUserVertexArray()
@@ -737,7 +816,7 @@ internal sealed unsafe class OpenGLDevice : IRenderDeviceV2
         {
             var log = _gl.GetShaderInfoLog(shader);
             _gl.DeleteShader(shader);
-            throw new RenderDeviceException($"{type} compile failed: {log}");
+            throw new ShaderCompileException($"{type} compile failed: {log}");
         }
 
         return shader;

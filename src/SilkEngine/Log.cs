@@ -7,7 +7,8 @@ using log4net.Core;
 using log4net.Layout;
 using log4net.Repository;
 using log4net.Repository.Hierarchy;
-using SilkEngine.Core.LogSystem;
+using SilkEngine.Logging;
+using SilkEngine.Infrastructure.Logging;
 
 namespace SilkEngine;
 
@@ -127,13 +128,7 @@ public static class Log
         object message,
         [CallerMemberName] string callerName = "",
         [CallerFilePath] string callerFile = ""
-    )
-    {
-        if (Application.LogSetting.EnableLog)
-        {
-            Write(LogLevel.Debug, message, callerName, callerFile);
-        }
-    }
+    ) => Write(LogLevel.Debug, message, callerName, callerFile);
 
     public static void Info(
         object message,
@@ -181,6 +176,9 @@ public static class Log
 
     private static void Write(LogLevel level, object? message, string callerName, string callerFile)
     {
+        if (!Application.LogSetting.EnableLog)
+            return;
+
         if (level < s_minLevel)
             return;
 

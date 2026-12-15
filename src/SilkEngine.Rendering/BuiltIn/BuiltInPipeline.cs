@@ -1,4 +1,4 @@
-using SilkEngine.Rendering.Abstraction;
+
 using SilkEngine.Rendering.Assets;
 
 namespace SilkEngine.Rendering.BuiltIn;
@@ -11,34 +11,39 @@ internal static class BuiltInRenderTargets
 }
 
 /// <summary>
-/// Prototype pipeline: draws the loaded textures as a Contain-fitted carousel over the animated clear
-/// color, keeps the debug triangle on top, and falls back to the triangle when no texture is ready.
+/// Built-in scene pipeline: draws the captured mesh instances with the snapshot's camera. A material whose shader
+/// program is ready uses the material shader, and the default material or an unready material falls back to the
+/// built-in unlit program. A frame without a scene snapshot only clears to the scene clear color; the legacy 2D
+/// demo lives in <see cref="LegacyDemoPipeline"/> and is not initialized here.
 /// </summary>
 public sealed class BuiltInPipeline : RenderPipelineBase
 {
-    // PPT-style timing: 3 s display and a 0.5 s cross-fade per slide; adjust here for the demo.
-    private const double SlideSeconds = 3.0;
-    private const double FadeSeconds = 0.5;
+    // Shared white texture for material shaders drawn without a resolvable main texture (untextured or not ready).
+    private static readonly byte[] WhitePixel = [0xFF, 0xFF, 0xFF, 0xFF];
+    private static readonly Color SceneClearColor = new(0.10f, 0.12f, 0.16f, 1f);
 
-    private double _elapsedSeconds;
-    private double _carouselSeconds;
     private int _width;
     private int _height;
     private bool _fullViewport;
-    private DebugTriangle.Resources _triangle;
-    private bool _triangleReady;
-    private TexturedQuad.Resources _quad;
-    private bool _quadReady;
-    private bool _quadUsesConstants;
-    private ConstantArena? _constants;
+    private UnlitMeshProgram? _unlitMesh;
+    private TextureHandle _whiteTexture;
+    private bool _whiteTextureReady;
+    private bool _reportedMissingCamera;
 
-    // Reused every frame so collecting the bound textures does not allocate.
-    private readonly List<ITextureBinding> _textures = new();
+    // Reused every frame so collecting and sorting do not allocate.
+    private readonly List<SceneDrawEntry> _sceneDraws = new();
+
+    // One scene draw to record: the render item supplies the sort key, the index points into the frame snapshot.
+    private struct SceneDrawEntry
+    {
+        internal RenderItem Item;
+        internal int DrawIndex;
+    }
 
     public override string Name => "Built-In Pipeline";
 
-    // The pipeline sees only the resource table, never asset identities.
-    private IRenderResourceTable Table => RuntimeCache;
+    // Resources are resolved through the table; the pipeline holds no asset objects.
+    private IRenderResourceTable Table => BindingTable;
 
     protected override void OnInitializeCore()
     {
@@ -46,22 +51,12 @@ public sealed class BuiltInPipeline : RenderPipelineBase
             Backend.Device
             ?? throw new InvalidOperationException($"{Name}: the backend has no device.");
 
-        _triangle = DebugTriangle.Create(device);
-        _triangleReady = true;
-
-        if (device is IRenderDeviceV2 && device.Capabilities.SupportsConstantBuffers)
+        if (device is IConstantBufferBindingDevice && device.Capabilities.SupportsConstantBuffers)
         {
-            _constants = new ConstantArena(device);
-            _quad = TexturedQuad.Create(device);
-            _quadUsesConstants = true;
+            _unlitMesh = UnlitMeshProgram.Create(device);
+            _whiteTexture = device.CreateTexture(1, 1, WhitePixel);
+            _whiteTextureReady = true;
         }
-        else
-        {
-            _quad = TexturedQuad.CreateLegacy(device);
-            _quadUsesConstants = false;
-        }
-
-        _quadReady = true;
     }
 
     protected override void OnDisposeCore()
@@ -69,22 +64,16 @@ public sealed class BuiltInPipeline : RenderPipelineBase
         if (Backend.Device is not { } device)
             return;
 
-        if (_constants is not null)
+        if (_unlitMesh is not null)
         {
-            _constants.Dispose();
-            _constants = null;
+            _unlitMesh.Dispose();
+            _unlitMesh = null;
         }
 
-        if (_quadReady)
+        if (_whiteTextureReady)
         {
-            _quadReady = false;
-            TexturedQuad.Destroy(device, in _quad);
-        }
-
-        if (_triangleReady)
-        {
-            _triangleReady = false;
-            DebugTriangle.Destroy(device, in _triangle);
+            _whiteTextureReady = false;
+            device.DestroyTexture(_whiteTexture);
         }
     }
 
@@ -102,99 +91,156 @@ public sealed class BuiltInPipeline : RenderPipelineBase
 
     protected override void RecordCommands(ICommandBuffer commands, FrameContext context)
     {
-        // One shared clock for every DEBUG consumer, advanced once per recorded frame.
-        _elapsedSeconds = (_elapsedSeconds + Time.DeltaSeconds) % (EngineMath.PI * 2);
-        _carouselSeconds += Time.DeltaSeconds;
-
-
         EnsureFullViewport(commands);
-        RecordDebugClearColor(commands);
 
-        _textures.Clear();
-        Table.CollectBindings<ITextureBinding>(_textures);
-
-        if (_quadUsesConstants && _constants is not null)
-        {
-            _constants.BeginFrame(context.FrameIndex);
-            RecordCarousel(commands);
-            _constants.Upload();
-        }
+        if (context.Scene is { } scene)
+            RecordScene(commands, in scene, in context);
         else
-        {
-            RecordSingleTexture(commands);
-        }
-
-        RecordDebugViewport(commands);
-        RecordWhiteTriangle(commands);
+            RecordSceneClear(commands);
     }
 
-    private void RecordCarousel(ICommandBuffer commands)
+    // Scene path: the snapshot is the only source of camera and draw items; meshes without a live binding are skipped.
+    private void RecordScene(ICommandBuffer commands, in SceneFrameSnapshot scene, in FrameContext context)
     {
-        int count = _textures.Count;
-        if (count == 0)
-            return; // Nothing uploaded yet: the DEBUG triangle remains the only visible fallback.
+        RecordSceneClear(commands);
 
-        TexturedQuad.BindState(commands, in _quad);
-
-        if (count == 1)
-        {
-            RecordSlide(commands, 0, 1f);
+        if (_unlitMesh is null || _width <= 0 || _height <= 0)
             return;
-        }
 
-        double period = SlideSeconds + FadeSeconds;
-        double time = _carouselSeconds % (period * count);
-        int index = (int)(time / period);
-        double local = time - index * period;
+        ReadOnlySpan<SceneMeshDraw> draws = scene.Draws.Span;
+        if (draws.Length == 0)
+            return;
 
-        if (local < FadeSeconds)
+        SceneCameraSnapshot camera = scene.Camera;
+        if (!camera.IsValid)
         {
-            float fade = (float)(local / FadeSeconds);
-            RecordSlide(commands, (index + count - 1) % count, 1f - fade);
-            RecordSlide(commands, index, fade);
+            if (!_reportedMissingCamera)
+            {
+                _reportedMissingCamera = true;
+                Log.Warning(
+                    $"{Name}: {draws.Length} mesh draw(s) in the scene snapshot have no valid camera and are skipped."
+                );
+            }
+
             return;
         }
 
-        RecordSlide(commands, index, 1f);
+        _reportedMissingCamera = false;
+
+        float aspect = (float)_width / _height;
+        Float4x4 projection = Float4x4.Perspective(
+            EngineMath.Deg2Rad * camera.FieldOfViewDegrees,
+            aspect,
+            camera.NearPlane,
+            camera.FarPlane
+        );
+        Float4x4 viewProjection = camera.View * projection;
+
+        BuildSceneDraws(draws, in camera);
+
+        _unlitMesh.BeginFrame(commands, context.FrameIndex, in viewProjection);
+
+        // Start the 3D pass from the far plane.
+        var clearDepth = new ClearDepthCommand(
+            new RenderTargetHandle(BuiltInRenderTargets.Window),
+            1f
+        );
+        commands.Record(in clearDepth);
+
+        for (int i = 0; i < _sceneDraws.Count; i++)
+        {
+            int drawIndex = _sceneDraws[i].DrawIndex;
+            SceneMeshDraw draw = draws[drawIndex];
+
+            // A mesh whose binding is not uploaded yet is skipped until a later frame.
+            if (!Table.TryGetBinding<IMeshBinding>(draw.Mesh, out IMeshBinding mesh))
+                continue;
+
+            RecordMeshDraw(_unlitMesh, commands, mesh, in draw);
+        }
+
+        _unlitMesh.EndFrame();
     }
 
-    private void RecordSlide(ICommandBuffer commands, int index, float alpha)
+    // Material resolution: a valid material with a live shader binding draws through the material shader with its
+    // base color as tint; the built-in default material, or a material whose shader is not ready (pending or failed),
+    // draws through the built-in unlit program. A missing main texture binding uses the shared white texture.
+    private void RecordMeshDraw(
+        UnlitMeshProgram program,
+        ICommandBuffer commands,
+        IMeshBinding mesh,
+        in SceneMeshDraw draw
+    )
     {
-        if (_constants is null || index < 0 || index >= _textures.Count)
+        SceneMaterialSnapshot material = draw.Material;
+        if (
+            material.IsValid
+            && Table.TryGetBinding<IShaderBinding>(material.Shader, out IShaderBinding shader)
+        )
+        {
+            TextureHandle texture = _whiteTexture;
+            if (
+                material.MainTexture.IsValid
+                && Table.TryGetBinding<ITextureBinding>(
+                    material.MainTexture,
+                    out ITextureBinding textureBinding
+                )
+            )
+                texture = textureBinding.Handle;
+
+            program.RecordMaterialDraw(
+                commands,
+                mesh,
+                draw.World,
+                material.BaseColor,
+                shader.PipelineState,
+                texture
+            );
             return;
+        }
 
-        ITextureBinding binding = _textures[index];
-        DrawConstants2D constants = BuildContainConstants(binding.Width, binding.Height, alpha);
-        uint offset = _constants.Write(in constants);
-        TexturedQuad.RecordDraw(commands, binding.Handle, _constants.Buffer, offset);
+        program.RecordDraw(commands, mesh, draw.World, material.BaseColor);
     }
 
-    private void RecordSingleTexture(ICommandBuffer commands)
+    // Opaque items sorted by the packed render-item key. Scene draws resolve their material from the snapshot
+    // (material shader when ready, otherwise the built-in unlit program), so no MaterialHandle is available for
+    // the sort key and it stays at its default (id 0); the mesh handle is not part of the sort key.
+    private void BuildSceneDraws(ReadOnlySpan<SceneMeshDraw> draws, in SceneCameraSnapshot camera)
     {
-        if (!_quadReady || _textures.Count == 0)
-            return;
+        _sceneDraws.Clear();
+        float depthRange = camera.FarPlane - camera.NearPlane;
 
-        TexturedQuad.RecordLegacy(commands, in _quad, _textures[0].Handle);
+        for (int i = 0; i < draws.Length; i++)
+        {
+            SceneMeshDraw draw = draws[i];
+            Vector3 worldOrigin = draw.World.TransformPoint(Vector3.Zero);
+            float viewDepth = camera.View.TransformPoint(worldOrigin).Z;
+            float depth01 = EngineMath.Clamp01((viewDepth - camera.NearPlane) / depthRange);
+
+            _sceneDraws.Add(
+                new SceneDrawEntry
+                {
+                    Item = RenderItem.Opaque(
+                        (ushort)RenderQueueGroup.Geometry,
+                        depth01,
+                        default,
+                        default
+                    ),
+                    DrawIndex = i,
+                }
+            );
+        }
+
+        _sceneDraws.Sort(static (left, right) => left.Item.CompareTo(right.Item));
     }
 
-    private DrawConstants2D BuildContainConstants(int texWidth, int texHeight, float alpha)
+    private static void RecordSceneClear(ICommandBuffer commands)
     {
-        if (_width <= 0 || _height <= 0 || texWidth <= 0 || texHeight <= 0)
-            return new DrawConstants2D(1f, 1f, 0f, 0f, alpha, 1f, 1f, 1f);
-
-        float viewAspect = (float)_width / _height;
-        float textureAspect = (float)texWidth / texHeight;
-        float halfX = MathF.Min(1f, textureAspect / viewAspect);
-        float halfY = MathF.Min(1f, viewAspect / textureAspect);
-        return new DrawConstants2D(halfX, halfY, 0f, 0f, alpha, 1f, 1f, 1f);
-    }
-
-    private void RecordWhiteTriangle(ICommandBuffer commands)
-    {
-        if (!_triangleReady)
-            return;
-
-        DebugTriangle.Record(commands, in _triangle);
+        var clearColor = new ClearColorCommand(
+            new RenderTargetHandle(BuiltInRenderTargets.Window),
+            SceneClearColor
+        );
+        commands.Record(in clearColor);
     }
 
     private void EnsureFullViewport(ICommandBuffer commands)
@@ -205,40 +251,5 @@ public sealed class BuiltInPipeline : RenderPipelineBase
         var command = new SetViewportCommand(0, 0, _width, _height);
         commands.Record(in command);
         _fullViewport = true;
-    }
-
-    //DEBUG_Only
-    private void RecordDebugViewport(ICommandBuffer commands)
-    {
-        if (_width <= 0 || _height <= 0)
-            return;
-
-        var scale = 0.5 + 0.5 * EngineMath.Sin((float)_elapsedSeconds); // 0.5 .. 1.0, always positive
-        var viewWidth = EngineMath.Max(1, (int)(_width * scale));
-        var viewHeight = EngineMath.Max(1, (int)(_height * scale));
-        var x = (_width - viewWidth) / 2;
-        var y = (_height - viewHeight) / 2;
-
-        var command = new SetViewportCommand(x, y, viewWidth, viewHeight);
-        commands.Record(in command);
-        _fullViewport = false;
-    }
-
-    //DEBUG_Only
-    private void RecordDebugClearColor(ICommandBuffer commands)
-    {
-        float t = (float)_elapsedSeconds;
-        var color = new Color(
-            (byte)(255 * (0.5 + 0.5 * EngineMath.Sin(t))),
-            (byte)(255 * (0.5 + 0.5 * EngineMath.Sin(t + 2))),
-            (byte)(255 * (0.5 + 0.5 * EngineMath.Sin(t + 4))),
-            255
-        );
-
-        var command = new ClearColorCommand(
-            new RenderTargetHandle(BuiltInRenderTargets.Window),
-            color
-        );
-        commands.Record(in command);
     }
 }

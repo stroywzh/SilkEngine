@@ -12,6 +12,6 @@ internal interface IUpdatable
     /// <summary>Runs one fixed-step update.</summary>
     void FixedUpdateInternal();
 
-    /// <summary>Runs one late-update step.Called after rendering in this frame.</summary>
+    /// <summary>Runs one late-update step; called after Update and before the frame's scene snapshot and rendering.</summary>
     void LateUpdateInternal();
 }

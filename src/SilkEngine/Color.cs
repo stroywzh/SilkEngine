@@ -128,7 +128,6 @@ public readonly partial struct Color : IEquatable<Color>, IFormattable
     /// <remarks>
     /// The hue is wrapped with <c>h -= floor(h)</c> before the sector switch, so wrapping and
     /// out-of-range hues map to a defined sector (e.g. <c>HSVToRGB(1, 1, 1)</c> is red, not black).
-    /// REV-014.
     /// </remarks>
     public static Color HSVToRGB(float h, float s, float v, bool hdr)
     {
@@ -210,7 +209,6 @@ public readonly partial struct Color : IEquatable<Color>, IFormattable
     }
 
     /// <summary>Implicit Color → Vector4 conversion (RGBA layout, no precision loss).</summary>
-    /// <remarks>Declared on the root side: <see cref="Vector4"/> lives in <c>SilkEngine.Mathematics</c>.</remarks>
     public static implicit operator Vector4(Color c) => new(c.R, c.G, c.B, c.A);
 
     /// <summary>Explicit Vector4 → Color conversion (the reverse direction is narrowing: no alpha default).</summary>
@@ -218,7 +216,6 @@ public readonly partial struct Color : IEquatable<Color>, IFormattable
     public static explicit operator Color(Vector4 v) => new(v.X, v.Y, v.Z, v.W);
 
     /// <summary>Implicit Color32 → Color conversion (byte components widened to floats).</summary>
-    /// <remarks>Declared on the root side: <see cref="Color32"/> lives in <c>SilkEngine.Mathematics</c>.</remarks>
     public static implicit operator Color(Color32 c) =>
         new(c.R / 255f, c.G / 255f, c.B / 255f, c.A / 255f);
 

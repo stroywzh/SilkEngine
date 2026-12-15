@@ -151,6 +151,127 @@ public readonly partial struct Float4x4 : IEquatable<Float4x4>, IFormattable
         return FromScale(scale) * rotation.ToMatrix() * FromTranslation(translation);
     }
 
+    /// <summary>Creates the view matrix of a camera at <paramref name="eye"/> looking at <paramref name="target"/>.</summary>
+    /// <param name="eye">Camera position in world space.</param>
+    /// <param name="target">World space point the camera looks at.</param>
+    /// <param name="up">World up reference; +Z is the engine up axis.</param>
+    /// <returns>
+    /// The row-vector view matrix: view space looks down +Z with +Y up and +X right, so it matches
+    /// <see cref="Perspective"/>.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="eye"/> and <paramref name="target"/> coincide, or <paramref name="up"/> is parallel
+    /// to the view direction.
+    /// </exception>
+    public static Float4x4 LookAt(in Vector3 eye, in Vector3 target, in Vector3 up)
+    {
+        Vector3 forward = Vector3.Normalize(target - eye);
+        if (forward.sqrMagnitude == 0f)
+            throw new ArgumentException(
+                "The eye and target positions must differ.",
+                nameof(target)
+            );
+
+        Vector3 rightAxis = Vector3.Cross(up, forward);
+        if (rightAxis.sqrMagnitude < EngineMath.kEpsilonNormalSqrt)
+            throw new ArgumentException(
+                "The up vector must not be parallel to the view direction.",
+                nameof(up)
+            );
+
+        Vector3 right = Vector3.Normalize(rightAxis);
+        Vector3 cameraUp = Vector3.Cross(forward, right);
+
+        // Row-vector world→view: the camera basis forms the columns, the eye offset is row 3.
+        return new Float4x4(
+            right.X,
+            cameraUp.X,
+            forward.X,
+            0f,
+            right.Y,
+            cameraUp.Y,
+            forward.Y,
+            0f,
+            right.Z,
+            cameraUp.Z,
+            forward.Z,
+            0f,
+            -Vector3.Dot(right, eye),
+            -Vector3.Dot(cameraUp, eye),
+            -Vector3.Dot(forward, eye),
+            1f
+        );
+    }
+
+    /// <summary>Creates a perspective projection for row vectors.</summary>
+    /// <param name="verticalFieldOfViewRadians">Vertical field of view in radians.</param>
+    /// <param name="aspectRatio">Viewport width divided by height.</param>
+    /// <param name="nearPlane">Near clip distance in view space.</param>
+    /// <param name="farPlane">Far clip distance in view space.</param>
+    /// <returns>
+    /// The row-vector projection matrix for a view space looking down +Z with +Y up; clip-space depth maps
+    /// to [-1, 1], increasing away from the camera.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The field of view is not in (0, π) radians, the aspect ratio or near plane is not positive, or the far
+    /// plane is not beyond the near plane.
+    /// </exception>
+    public static Float4x4 Perspective(
+        float verticalFieldOfViewRadians,
+        float aspectRatio,
+        float nearPlane,
+        float farPlane
+    )
+    {
+        if (!(verticalFieldOfViewRadians > 0f) || !(verticalFieldOfViewRadians < EngineMath.PI))
+            throw new ArgumentOutOfRangeException(
+                nameof(verticalFieldOfViewRadians),
+                verticalFieldOfViewRadians,
+                "The vertical field of view must be in (0, π) radians."
+            );
+        if (!(aspectRatio > 0f))
+            throw new ArgumentOutOfRangeException(
+                nameof(aspectRatio),
+                aspectRatio,
+                "The aspect ratio must be positive."
+            );
+        if (!(nearPlane > 0f))
+            throw new ArgumentOutOfRangeException(
+                nameof(nearPlane),
+                nearPlane,
+                "The near plane must be positive."
+            );
+        if (!(farPlane > nearPlane))
+            throw new ArgumentOutOfRangeException(
+                nameof(farPlane),
+                farPlane,
+                "The far plane must be beyond the near plane."
+            );
+
+        float scaleY = 1f / MathF.Tan(verticalFieldOfViewRadians * 0.5f);
+        float scaleX = scaleY / aspectRatio;
+        float depth = farPlane - nearPlane;
+
+        return new Float4x4(
+            scaleX,
+            0f,
+            0f,
+            0f,
+            0f,
+            scaleY,
+            0f,
+            0f,
+            0f,
+            0f,
+            (farPlane + nearPlane) / depth,
+            1f,
+            0f,
+            0f,
+            -2f * farPlane * nearPlane / depth,
+            0f
+        );
+    }
+
     public static Float4x4 operator *(Float4x4 a, Float4x4 b) =>
         new(
             a.M00 * b.M00 + a.M01 * b.M10 + a.M02 * b.M20 + a.M03 * b.M30,

@@ -11,6 +11,8 @@ namespace SilkEngine;
 /// mutators. <c>operator ==</c>, <see cref="Equals(Vector2)"/> and <see cref="GetHashCode"/> are
 /// exact and mutually consistent; use <see cref="Approximately(in Vector2, in Vector2)"/> when a
 /// tolerance is intended.
+/// <para>Unity-style lowercase members (<c>magnitude</c>, <c>sqrMagnitude</c>, <c>normalized</c>) are kept as a
+/// compatibility contract; new APIs must use PascalCase and must not extend this style.</para>
 /// </remarks>
 [MathValue("Vector2", "F3", "X", "Y")]
 public readonly partial struct Vector2 : IEquatable<Vector2>, IFormattable

@@ -1,7 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using SilkEngine.Asset;
 using SilkEngine.Asset.Abstractions;
-using SilkEngine.Rendering.Abstraction;
+
 
 namespace SilkEngine.Rendering.Assets;
 
@@ -55,6 +55,9 @@ internal interface IAssetUploader
 {
     /// <summary>Asset type this uploader handles; matched against the asset's exact CLR type.</summary>
     Type AssetType { get; }
+
+    /// <summary>Upload attempts this uploader may run per render frame; 0 or less leaves only the table-wide budget.</summary>
+    int UploadsPerFrame => 0;
 
     /// <summary>Uploads the asset's payload and returns the binding that owns the device resource.</summary>
     AssetUploadResult TryUpload(in AssetUploadContext context, out IRuntimeBinding binding);

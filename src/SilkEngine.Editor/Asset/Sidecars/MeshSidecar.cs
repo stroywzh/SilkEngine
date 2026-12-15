@@ -1,13 +1,15 @@
 using SilkEngine.Asset;
 using SilkEngine.Asset.DataStructure;
 using SilkEngine.Editor.Asset.Importing;
-using SilkEngine.Rendering.Abstraction;
+using SilkEngine.Rendering;
 
 namespace SilkEngine.Editor.Asset.Sidecars;
 
 /// <summary>Mesh import record: identity, artifact reference and the vertex/index layout of the artifact.</summary>
-internal sealed class MeshSidecar
+internal sealed class MeshSidecar : IImportSidecar
 {
+    string IImportSidecar.AssetType => "mesh";
+
     public const int CurrentSchemaVersion = 1;
     public const string ObjImporterName = "obj";
     public const int CurrentImporterVersion = 1;

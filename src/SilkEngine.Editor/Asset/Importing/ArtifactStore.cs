@@ -1,6 +1,6 @@
 using System.IO;
 using SilkEngine.Asset;
-using SilkEngine.Core.IO;
+using SilkEngine.Infrastructure.IO;
 
 namespace SilkEngine.Editor.Asset.Importing;
 

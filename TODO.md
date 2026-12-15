@@ -1,61 +1,34 @@
 # TODO List
 
-> 2026-11-08 按代码核查重写：只保留未完成项；已实现/已过时的条目已删除，历史阶段计划不再引用。
-> 2026-11-25 复核：主循环同步上下文生命周期已修复；上传预算、失败恢复、请求背压（原子准入，计入 in-flight）与资产泵关停资源释放已完成，相关条目删除；路径按当前代码更新。
+> 2026-12-15 清理：删除已完成、失效或引用旧命名空间的条目；只保留当前仍未完成的事项。当前项目结构见 `AGENTS.md`。
 
-## P0 阻断
+## 测试
 
-- 资产门面/Assets.cs、Core/AssetSystem/Runtime/AssetSystemHost.cs : 提供卸载入口（公开 `Unload` 或最小场景生命周期）；当前 `Unload` 为 internal 且无调用方（*批注：Unload暂时不公开，等到场景生命周期确定和完善后才会接入*）
+- 重建自动化测试项目与测试内容。当前 `tests/` 被 `.gitignore` 忽略，`SilkEngine.slnx` 中的测试项目被注释；`SandBox --scene-checks` 只写日志，不能替代可回归测试。
+- 处理 `SilkEngine.csproj` 中遗留的 `InternalsVisibleTo("SilkEngine.Asset.Tests")`：恢复对应测试项目或删除该项。
+- *用户批注：测试这方面暂缓*
 
-## 桥接
+## 资产身份 / 导入
 
-- Rendering/Assets/IAssetUploader.cs、RenderAssetBindingTable.cs : 定扩展策略（保持 internal / 改 public / 换类型描述符）；当前只有 `TextureUploader`，扩展点为 internal 构造注入
-- Rendering/Assets/ : 加 `MeshUploader` + `MeshBinding`（VB/IB 句柄所有权归 binding）
-- Rendering/Assets/RenderAssetBindingTable.cs : `_handles`（AssetId→RenderHandle）已建立；`_pending.Contains` 仍是线性扫描，待 1000 draw 基线后评估
+- 缺少或损坏 sidecar 时会生成新的资产 GUID；源文件移动而 sidecar 未跟随移动时也会丢失旧身份，导致已有引用断开。需要中心化的资产索引/恢复策略，保证内容更新和路径变化不改变资产身份。
+- 场景/预制体的 source 文档仍以资产路径引用，只有导入后的 artifact 保存 GUID。若要求 source 文档也能抵抗路径移动，需要补充重命名联动或引用修正机制。
 
- ## 测试
-<!--
-- tests/SilkEngine.Asset.Tests/AssetRuntimeCacheTests.cs : 补 RetryableFailure→重试成功用例（现仅覆盖永久失败）
-- tests/SilkEngine.Asset.Tests/AssetStoreTests.cs : 补 pin 释放后同路径重新加载 → `TryPin` 复活用例
-- tests/SilkEngine.Asset.Tests/AssetStoreTests.cs : 补 `ProcessDue` 延迟释放窗口（1000ms）用例
-- tests/SilkEngine.Asset.Tests/ : 补 Shutdown 竞态用例（渲染线程先停、资产泵后停）
-- tests/SilkEngine.Asset.Tests/ : 补 `Assets` 门面端到端用例（LoadAsync → ready → upload → unload） -->
-- *批注：全部测试内容略过，tests内容已删除等候重写*
+## 渲染
 
-## Mesh / 材质
+- `src/SilkEngine.Rendering/BuiltIn/OpenGLDevice.cs`：纹理内部格式仍固定为 RGBA8，`TextureColorSpace` 目前只是元数据；补充 sRGB 内部格式。
+- `src/SilkEngine/Rendering/Assets/AssetUploadScheduler.cs`：上传待处理列表仍使用 `List<AssetGuid>.Contains` 做线性扫描，待有 1000 draw 基线后再评估替换。
+- `src/SilkEngine/Rendering/Assets/IAssetUploader.cs`、`RenderAssetBindingTable.cs`：上传器扩展策略仍未定；`IAssetUploader` 为 internal，公开构造器硬编码内置上传器，只有 internal 构造器可注入自定义集合。
 
-- SilkEngine/Mesh.cs、Asset/Payload/MeshPayload.cs : 接 loader（仿 `TextureAssetLoader`）；当前无生产/消费（`Asset/Internal/MeshAssetLoader.cs` 仍是空占位）
-- SilkEngine.Asset/ : 加 obj/mtl importer + catalog adapter（当前 importer 只注册 PNG、catalog adapter 只注册纹理，`Cube.obj` 因无 sidecar 被跳过）（*批注：等待下面的1和2完成后就会进行这一条的实现*）
-- Rendering/RenderCommands/ : 加 `DrawIndexed` 命令（设备已有 `DrawIndexed`；`BindIndexBufferCommand` 已定义但从未录制）
-- Rendering/Abstraction/Handles.cs、RenderResources.cs : `MeshHandle`/`MaterialHandle` 只有声明无创建/销毁；设备资源改走资产句柄（原 TODO 未完成）
-- Rendering/BuiltIn/BuiltInPipeline.cs : 加 Mesh 消费分支；当前只认 `TextureBinding`
-- SilkEngine.Rendering/ : 材质（PSO）资产化：`CreatePipelineState` 已有，缺资产模型与命令
+## PNG 解码
 
-## 内容 / 身份
+- `src/SilkEngine.Editor/Asset/Importing/Formats/Texture/Decoding/Png/PngChunk.cs`：当前只有单 chunk 256 MiB 上限，缺少 chunk 数量与总数据量上限；补充解码器硬化限制。
 
-- Core/AssetSystem/Runtime/AssetRecordStore.cs : 运行时仍按 `ProjectPath` 建表；接 GUID→AssetId 映射（内容层 `AssetGuid` 已有）（*批注：这是全流程中需要第一个进行实现的，通过Guid计算Hash，然后通过Hash来建表，匹配等*）
-- SilkEngine.Asset/ : 场景/预制体持久化引用（存 GUID、运行时解析）；GUID 目前只到内容层（*批注：等候场景层生命周期*）
-- SilkEngine.Rendering/BuiltIn/OpenGLDevice.cs : sRGB 内部格式（当前固定 RGBA8，`ColorSpace` 仅标记）
-- SilkEngine.Asset/Decoder/Png/ : chunk 数量无上限（现有单 chunk 256 MiB 上限，无数量/总量上限），补解码器硬化上限
+## 技术债
 
-## 暂缓（无需求或无第二实现，先不做）
-<!-- 
-- 多设备 : `AssetSystemHost` 静态单例 + `RenderAssetBindingTable` 按 `AssetId` 建键；无第二后端前不动
-- 音频 : 全仓无 Audio/Sound/Wave/Ogg 实现
-- 类型描述符收敛 : 等 2–3 种真实资产类型后再抽象 -->
-- *批注：游戏引擎不要求同时出现第二后端，目前先不做这方面的防御，实现功能之后再说*
+- `src/SilkEngine/Asset/Internal/Module/TextureJsonModule.cs` 使用 `ModuleInitializer` 注册转换器，触发 CA2255；如果后续有显式初始化入口，改为显式注册。
+- `src/SilkEngine/Rendering/RenderPipelineBase.cs` 仍有两个 CS8618（`_backend`、`_bindings`）既有警告。
 
-## 对象系统（旧待定，现状未验证）
+## 暂缓
 
-- Core/ObjectSystem/、Scripting/ : 定 ObjectId 分配方式、Manager/Container 职责边界、Update 驱动接线（现有 `ObjectManager`/`ObjectContainer`/`ObjectLifecycle`，`ManagerBase` 已自动注册到 `UpdateScheduler`）
-- *批注：这方面的会合并到场景，和场景一起去写*
-
-## 1
-TODO: Asset里面针对缓存的Reuse使用的是string的Path，我感觉直接缓存GUID或者指定的Index会好很多，存储和比较string的Path的开销绝对比这两个要大不少。
-涉及：AssetLoadSource/AssetRecordStore/AssetSystemHost/Asset
-
-## 2
-TODO: 审查中发现，如AssetRecordStore等加入了专门的ReleaseRenderRef方法，就是为了增减RenderRef带来的引用计数，但是这是没有必要的，RenderRef带来的引用计数应该是作用域LiefTime而不是AssetRecordStore，但是从调用链来看，可能只是方法名称没有改
-
-## 3
-> 2026-11-25：约束已追加到 `RULE.md` 的 D13；已清理 `AssetSystemHost`/`AssetRecordStore`/`AssetDraft`/`PayloadLease`/`AssetBase`/`AssetDispatcher`/`AssetRenderBridge`/`IRenderAssetSource` 的确认项。剩余待评估：`RenderAssetBindingTable` 内部构造/`Drain` 的参数校验、`AssetCatalog.TryGet(string)` 的静默 `false`、`RenderAssetBindingTable` 的静默 drop 计数。
+- 多设备/第二渲染后端：当前无第二后端实现，暂不做相应防御。
+- 音频：仓库中暂无 Audio/Sound/Wave/Ogg 实现。

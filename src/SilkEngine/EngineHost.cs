@@ -1,5 +1,5 @@
-using SilkEngine.Core.AssetSystem.Runtime;
-using SilkEngine.Rendering.Abstraction;
+using SilkEngine.Asset.Internal;
+using SilkEngine.Rendering;
 using SilkEngine.Runtime;
 using SilkEngine.Runtime.Host;
 
@@ -11,9 +11,9 @@ public sealed class EngineOptions
 {
     /// <summary>
     /// Number of frames <see cref="EngineApp.Run"/> waits for before returning.
-    /// <br/> less than 0 - invalid;
-    /// <br/> 0 - longtime;
-    /// <br/> bigger than 0 - exit after meet value;
+    /// <br/> 0 - run until the main loop stops;
+    /// <br/> greater than 0 - return after that many frames.
+    /// <br/> The value is unsigned, so a negative frame count cannot be expressed.
     /// </summary>
     public ulong Frames { get; init; } = 0;
 
@@ -115,6 +115,18 @@ public sealed class EngineApp : IDisposable
                 Thread.Yield();
             }
         }
+    }
+
+    /// <summary>Registers an action that runs on the main loop thread before the engine stops.</summary>
+    /// <param name="action">Cleanup action, for example unloading scenes the host owns.</param>
+    /// <remarks>Actions run in reverse registration order; a failing action is logged and the remaining actions
+    /// still run. The scene/object system and the asset pipeline are still alive while they run.</remarks>
+    /// <exception cref="ObjectDisposedException">The engine was already stopped.</exception>
+    public void RegisterShutdownAction(Action action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _mainLoop.RegisterShutdownAction(action);
     }
 
     /// <summary>Stops the main loop (and with it the render and asset threads) and flushes the log.</summary>

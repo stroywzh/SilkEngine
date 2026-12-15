@@ -1,6 +1,6 @@
 using SilkEngine.Asset;
 using SilkEngine.Asset.Abstractions;
-using SilkEngine.Rendering.Abstraction;
+using SilkEngine.Rendering;
 
 namespace SilkEngine;
 

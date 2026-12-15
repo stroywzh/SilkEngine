@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "nextLocalId": 4,
+  "entities": [
+    {
+      "localId": 0,
+      "parent": -1,
+      "active": true,
+      "components": {
+        "silkengine.transform": {
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "localId": 1,
+      "parent": 0,
+      "active": true,
+      "components": {
+        "silkengine.transform": {
+          "position": [-8, -5, 4],
+          "rotation": [-0.054908, 0.191452, 0.270159, 0.94199],
+          "scale": [1, 1, 1]
+        },
+        "silkengine.camera": {
+          "fieldOfViewDegrees": 60,
+          "nearPlane": 0.1,
+          "farPlane": 1000,
+          "depth": 0
+        }
+      }
+    },
+    {
+      "localId": 2,
+      "parent": 0,
+      "active": true,
+      "components": {
+        "silkengine.transform": {
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 0, 1],
+          "scale": [2, 2, 2]
+        },
+        "silkengine.meshRenderer": {
+          "mesh": { "assetPath": "Assets/Cube.obj" },
+          "material": { "assetPath": "Assets/Materials/Cube.material" }
+        }
+      }
+    },
+    {
+      "localId": 3,
+      "parent": 0,
+      "active": true,
+      "components": {
+        "silkengine.transform": {
+          "position": [0, 5, 0],
+          "rotation": [0, 0, 0.258819, 0.965926],
+          "scale": [1.5, 1.5, 1.5]
+        },
+        "silkengine.meshRenderer": {
+          "mesh": { "assetPath": "Assets/Cube.obj" },
+          "material": { "assetPath": "Assets/Materials/Cube.material" }
+        }
+      }
+    }
+  ],
+  "prefabs": [
+    {
+      "prefab": "Assets/Prefabs/Cube.prefab",
+      "position": [0, -5, 0]
+    },
+    {
+      "prefab": "Assets/Prefabs/Cube.prefab",
+      "position": [0, -5, 3]
+    }
+  ]
+}

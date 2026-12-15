@@ -103,7 +103,7 @@ namespace SilkEngine.SourceGen.Mathematics
             if (componentTypes.Count == 0)
                 return null;
 
-            // MATH-Q-2: the generated indexer returns one element type (ComponentTypes[0]), so a struct
+            // The generated indexer returns one element type (ComponentTypes[0]), so a struct
             // whose components differ in type cannot be generated faithfully; report SRC102 instead of
             // silently emitting an indexer that converts some components.
             string? mixedType = null;
@@ -178,7 +178,7 @@ namespace SilkEngine.SourceGen.Mathematics
 
             if (model.MixedType is not null)
             {
-                // MATH-Q-2: fail loudly instead of generating a lossy indexer.
+                // Fail loudly instead of generating a lossy indexer.
                 spc.ReportDiagnostic(
                     Diagnostic.Create(
                         Diags.MixedComponentTypes,
@@ -353,7 +353,7 @@ namespace SilkEngine.SourceGen.Mathematics
             public Location? Location { get; init; }
             public string? Error { get; init; }
 
-            /// <summary>First component type used by the generated indexer (MATH-Q-2).</summary>
+            /// <summary>First component type used by the generated indexer.</summary>
             public string? PrimaryType { get; init; }
 
             /// <summary>First component type that differs from <see cref="PrimaryType"/>, if any.</summary>

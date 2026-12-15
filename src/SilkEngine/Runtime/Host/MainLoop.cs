@@ -1,8 +1,8 @@
 using System.Diagnostics;
 using SilkEngine.Asset;
-using SilkEngine.Core.AssetSystem.Runtime;
-using SilkEngine.Rendering.Abstraction;
-using SilkEngine.Scripting;
+using SilkEngine.Asset.Internal;
+using SilkEngine.Rendering;
+using SilkEngine.Scenes;
 
 namespace SilkEngine.Runtime.Host;
 
@@ -24,6 +24,8 @@ public sealed class MainLoop : EngineThread
     private readonly IRenderPipeline _pipeline;
     private readonly IRenderBackend _backend;
     private readonly Stopwatch _frameStopwatch = new();
+    private readonly List<Action> _shutdownActions = new();
+    private readonly Lock _shutdownLock = new();
     private RenderThread? _renderThread;
     private AssetPump? _assetPump;
     private ulong _frameId;
@@ -45,6 +47,42 @@ public sealed class MainLoop : EngineThread
     public override bool IsBackground => false;
     public override string ThreadName => "MainThread";
     internal override bool IsMainThread => true;
+
+    /// <summary>Registers an action that runs on the main loop thread before the engine stops.</summary>
+    /// <remarks>Actions run in reverse registration order. A failing action is logged and does not stop the others;
+    /// the scene/object system and the asset pipeline are still alive while they run.</remarks>
+    internal void RegisterShutdownAction(Action action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+
+        lock (_shutdownLock)
+            _shutdownActions.Add(action);
+    }
+
+    private void RunShutdownActions()
+    {
+        Action[] actions;
+        lock (_shutdownLock)
+        {
+            if (_shutdownActions.Count == 0)
+                return;
+
+            actions = _shutdownActions.ToArray();
+            _shutdownActions.Clear();
+        }
+
+        for (int i = actions.Length - 1; i >= 0; i--)
+        {
+            try
+            {
+                actions[i]();
+            }
+            catch (Exception error)
+            {
+                Log.Exception(error);
+            }
+        }
+    }
 
     /// <summary>Gets the full duration of the last completed frame; initially zero, safe for cross-thread reads.</summary>
     /// <remarks>A completed frame may still have failed to render: its duration is published anyway, and
@@ -120,6 +158,10 @@ public sealed class MainLoop : EngineThread
             UpdateScheduler.DispatchUpdate();
             StopToken.ThrowIfCancellationRequested();
 
+            // LateUpdate runs before the snapshot and rendering, so late camera/transform changes belong to this frame.
+            UpdateScheduler.DispatchLateUpdate();
+            StopToken.ThrowIfCancellationRequested();
+
             OnRendering();
             stage = FrameStage.Rendered;
             StopToken.ThrowIfCancellationRequested();
@@ -185,15 +227,16 @@ public sealed class MainLoop : EngineThread
     private void OnRendering()
     {
         var render = _renderThread!;
-        render.PublishFrame();
+
+        // Collected on the main thread after LateUpdate; the render thread only reads the copy.
+        SceneFrameSnapshot? scene = SceneRenderCollector.Capture();
+        render.PublishFrame(scene);
         render.WaitForFrameFinished(StopToken);
         Volatile.Write(ref _lastFrameSucceeded, render.LastFrameSucceeded ? 1 : 0);
     }
 
     private void OnFrameEnded()
     {
-        UpdateScheduler.DispatchLateUpdate();
-
         // Asset completions run on the main thread; the budget keeps the frame bounded.
         Volatile
             .Read(ref _assetPump)
@@ -274,6 +317,9 @@ public sealed class MainLoop : EngineThread
 
     protected override void Shutdown()
     {
+        // Host-owned scene/content cleanup runs on this thread before the render and asset sides stop.
+        RunShutdownActions();
+
         if (Application.LogSetting.EnableMainThreadLog)
         {
             Log.Debug($"Main loop Stopped at {Time.FrameIndex}");

@@ -1,4 +1,4 @@
-using SilkEngine.Rendering.Abstraction;
+
 using SilkEngine.Rendering.Assets;
 
 namespace SilkEngine.Rendering;
@@ -8,14 +8,16 @@ public abstract class RenderPipelineBase : RenderLifecycleBase, IRenderPipeline
 {
     private IRenderBackend _backend;
     private PipelineState _state;
-    private RenderAssetBindingTable _runtime;
+    private RenderAssetBindingTable _bindings;
 
     /// <summary>Gets the backend supplied to <see cref="Initialize"/>.</summary>
     protected IRenderBackend Backend =>
         _backend ?? throw new InvalidOperationException($"{Name} is not initialized.");
-    protected IRenderDevice Device => Backend.Device;
-    protected RenderAssetBindingTable RuntimeCache =>
-        _runtime ?? throw new InvalidOperationException($"{Name} is not initialized.");
+    protected IRenderDevice Device =>
+        Backend.Device
+        ?? throw new InvalidOperationException($"{Name} is not initialized.");
+    protected RenderAssetBindingTable BindingTable =>
+        _bindings ?? throw new InvalidOperationException($"{Name} is not initialized.");
 
     /// <inheritdoc />
     public void Initialize(IRenderBackend backend)
@@ -35,7 +37,7 @@ public abstract class RenderPipelineBase : RenderLifecycleBase, IRenderPipeline
         _state = PipelineState.Initializing;
 
         // The table exists before the derived initialization so pipeline resources may bind to it.
-        _runtime = new RenderAssetBindingTable();
+        _bindings = new RenderAssetBindingTable();
         RunInitializeCore(onFaulted: () => _state = PipelineState.Faulted, core: OnInitializeCore);
         _state = PipelineState.Initialized;
     }
@@ -54,7 +56,7 @@ public abstract class RenderPipelineBase : RenderLifecycleBase, IRenderPipeline
 
             try
             {
-                _runtime.Drain(Device);
+                _bindings.Drain(Device);
                 RecordCommands(buffer, context);
                 if (buffer.CommandsCount > 0)
                 {
@@ -134,7 +136,7 @@ public abstract class RenderPipelineBase : RenderLifecycleBase, IRenderPipeline
         _state = PipelineState.Disposed;
         try
         {
-            _runtime?.Dispose(Device);
+            _bindings?.Dispose(Device);
             DisposeCoreOnce();
         }
         finally

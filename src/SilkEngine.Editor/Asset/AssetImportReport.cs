@@ -24,7 +24,7 @@ public sealed class AssetImportReport
     /// <summary>Absolute path of the asset table this run owns.</summary>
     public string TablePath { get; init; } = string.Empty;
 
-    /// <summary>Whether the asset table was written; false in strict mode with failures or on a write error.</summary>
+    /// <summary>Whether the asset table was written; false in strict mode with failures, when <c>Assets/</c> is missing, or on a write error.</summary>
     public bool TableWritten { get; init; }
 
     /// <summary>Wall-clock duration of the run.</summary>

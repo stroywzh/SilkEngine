@@ -12,6 +12,9 @@ namespace SilkEngine.Rendering;
 [StructLayout(LayoutKind.Sequential)]
 public readonly struct DrawConstants2D
 {
+    /// <summary>Uniform block name declared by the built-in textured shaders.</summary>
+    public const string BlockName = "DrawConstants";
+
     /// <summary>Size of the std140 block in bytes.</summary>
     public const int SizeBytes = 32;
 

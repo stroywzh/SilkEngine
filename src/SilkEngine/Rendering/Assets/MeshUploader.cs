@@ -1,5 +1,5 @@
 using SilkEngine.Asset.Payload;
-using SilkEngine.Rendering.Abstraction;
+
 
 namespace SilkEngine.Rendering.Assets;
 
@@ -18,6 +18,16 @@ internal sealed class MeshUploader : IAssetUploader
 
         if (!context.TryGetAsset<Mesh>(out Mesh mesh))
             return AssetUploadResult.Failed;
+
+        // Boundary: the built-in mesh draw path only understands the 32-byte position/normal/uv layout.
+        if (mesh.VertexStride != VertexLayouts.Position3Normal3UV2StrideBytes)
+        {
+            Log.Error(
+                $"Mesh {mesh.Guid} has a {mesh.VertexStride} B vertex stride; only "
+                    + $"{VertexLayouts.Position3Normal3UV2StrideBytes} B position/normal/uv vertices can be drawn."
+            );
+            return AssetUploadResult.Failed;
+        }
 
         if (!context.TryPeekPayload<MeshPayload>(out MeshPayload payload))
             return AssetUploadResult.Failed;

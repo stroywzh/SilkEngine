@@ -22,7 +22,7 @@ public static class ThreadRegistry
         {
             if (_mainThread is not null)
             {
-                throw new ArgumentException("不能有两个主线程");
+                throw new ArgumentException("Only one main thread may be registered.");
             }
             _mainThread = mainLoop;
         }

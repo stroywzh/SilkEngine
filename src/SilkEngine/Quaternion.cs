@@ -13,6 +13,8 @@ namespace SilkEngine;
 /// exact and mutually consistent; use <see cref="Approximately(in Quaternion, in Quaternion)"/> when
 /// a tolerance is intended. <c>q</c> and <c>-q</c> are different values under that contract even
 /// though they represent the same rotation.
+/// <para>Unity-style lowercase members (<c>magnitude</c>, <c>sqrMagnitude</c>, <c>normalized</c>) are kept as a
+/// compatibility contract; new APIs must use PascalCase and must not extend this style.</para>
 /// </remarks>
 [MathValue("Quaternion", "F3", "X", "Y", "Z", "W")]
 public readonly partial struct Quaternion : IEquatable<Quaternion>, IFormattable

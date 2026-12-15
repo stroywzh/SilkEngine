@@ -5,7 +5,7 @@ namespace SilkEngine.SourceGen.Diagnostics
     /// </summary>
     /// <remarks>
     /// <para>
-    /// This analyzer assembly is attached to more than one runtime project (B6), and several
+    /// This analyzer assembly is attached to more than one runtime project, and several
     /// generators may run against the same compilation. Two generators must never claim the same
     /// id, otherwise the error list cannot tell which generator produced a report. Ids are therefore
     /// allocated per owner, in fixed bands:

@@ -1,7 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
-using SilkEngine.Core.IO;
-using SilkEngine.Serialization;
+using SilkEngine.Infrastructure.IO;
+using SilkEngine.Infrastructure.Serialization;
 
 namespace SilkEngine.Editor.Asset.Sidecars;
 

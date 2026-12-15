@@ -4,8 +4,10 @@ using SilkEngine.Editor.Asset.Importing;
 namespace SilkEngine.Editor.Asset.Sidecars;
 
 /// <summary>Scene import record: identity, artifact reference and the entity count of the document.</summary>
-internal sealed class SceneSidecar
+internal sealed class SceneSidecar : IImportSidecar
 {
+    string IImportSidecar.AssetType => "scene";
+
     public const int CurrentSchemaVersion = 1;
     public const string SceneImporterName = "scene";
     public const int CurrentImporterVersion = 1;
@@ -23,6 +25,9 @@ internal sealed class SceneSidecar
     public int ImporterVersion { get; init; } = CurrentImporterVersion;
     public ArtifactRef? Artifact { get; init; }
     public int EntityCount { get; init; }
+
+    /// <summary>Project-relative asset paths referenced by the scene source and the identities they resolved to.</summary>
+    public Dictionary<string, string> References { get; init; } = new();
 
     public override string ToString()
     {
@@ -62,5 +67,21 @@ internal sealed class SceneSidecar
             throw new InvalidDataException(
                 $"Negative entity count in scene sidecar '{sidecarPath}'."
             );
+
+        if (sidecar.References is null)
+            throw new InvalidDataException($"Missing references map in scene sidecar '{sidecarPath}'.");
+
+        foreach (KeyValuePair<string, string> reference in sidecar.References)
+        {
+            if (string.IsNullOrWhiteSpace(reference.Key))
+                throw new InvalidDataException(
+                    $"Empty asset reference path in scene sidecar '{sidecarPath}'."
+                );
+
+            if (!AssetGuid.TryParse(reference.Value, out AssetGuid referenceGuid) || !referenceGuid.IsValid)
+                throw new InvalidDataException(
+                    $"Invalid asset reference guid for '{reference.Key}' in scene sidecar '{sidecarPath}'."
+                );
+        }
     }
 }

@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "nextLocalId": 2,
+  "entities": [
+    {
+      "localId": 0,
+      "parent": -1,
+      "active": true,
+      "components": {
+        "silkengine.transform": {
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "localId": 1,
+      "parent": 0,
+      "active": true,
+      "components": {
+        "silkengine.transform": {
+          "position": [0, 0, 1],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1, 1, 1]
+        }
+      }
+    }
+  ]
+}

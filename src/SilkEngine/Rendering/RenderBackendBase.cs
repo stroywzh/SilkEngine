@@ -1,4 +1,4 @@
-using SilkEngine.Rendering.Abstraction;
+
 
 namespace SilkEngine.Rendering;
 
@@ -16,7 +16,7 @@ public abstract class RenderBackendBase : RenderLifecycleBase, IRenderBackend
 {
     private readonly CommandQueue _queue;
     private BackendState _state;
-    private IRenderDevice _device;
+    private IRenderDevice? _device;
     private bool _inCallback;
 
     protected RenderBackendBase()
@@ -25,7 +25,7 @@ public abstract class RenderBackendBase : RenderLifecycleBase, IRenderBackend
     }
 
     /// <inheritdoc />
-    public IRenderDevice Device => _device;
+    public IRenderDevice? Device => _device;
 
     /// <summary>Gets the device, throwing when the backend is not initialized.</summary>
     protected IRenderDevice RequireDevice() => _device ?? throw new ObjectDisposedException(Name);
@@ -160,7 +160,7 @@ public abstract class RenderBackendBase : RenderLifecycleBase, IRenderBackend
     protected override void OnDisposeCore()
     {
         var device = _device;
-        _device = null!;
+        _device = null;
         device?.Dispose();
     }
 

@@ -1,0 +1,4 @@
+{
+  "shader": "Assets/Shaders/UnlitTextured.shader",
+  "baseColor": [0.25, 0.8, 0.45, 1]
+}

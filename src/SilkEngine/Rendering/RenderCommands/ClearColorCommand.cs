@@ -1,5 +1,5 @@
 using System.Runtime.InteropServices;
-using SilkEngine.Rendering.Abstraction;
+
 using SilkEngine.Rendering.Attributes;
 
 namespace SilkEngine.Rendering;

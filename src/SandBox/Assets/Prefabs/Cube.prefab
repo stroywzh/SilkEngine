@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "nextLocalId": 2,
+  "entities": [
+    {
+      "localId": 0,
+      "parent": -1,
+      "active": true,
+      "components": {
+        "silkengine.transform": {
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1.2, 1.2, 1.2]
+        },
+        "silkengine.meshRenderer": {
+          "mesh": { "assetPath": "Assets/Cube.obj" },
+          "material": { "assetPath": "Assets/Materials/Cube.material" }
+        }
+      }
+    },
+    {
+      "localId": 1,
+      "parent": 0,
+      "active": true,
+      "components": {
+        "silkengine.transform": {
+          "position": [0, 2.5, 0],
+          "rotation": [0, 0, 0, 1],
+          "scale": [0.6, 0.6, 0.6]
+        },
+        "silkengine.meshRenderer": {
+          "mesh": { "assetPath": "Assets/Cube.obj" },
+          "material": { "assetPath": "Assets/Materials/Cube.material" }
+        }
+      }
+    }
+  ]
+}

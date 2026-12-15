@@ -7,8 +7,8 @@ namespace SilkEngine.Mathematics.Internal;
 /// Shared string formatting for math value types. Keeps the "prefix(a, b, c)" layout in one place.
 /// </summary>
 /// <remarks>
-/// Lives in the lowest layer (<c>SilkEngine.Mathematics.Internal</c>) because both the root math
-/// types and the <c>SilkEngine.Mathematics</c> types use it.
+/// Lives in the lowest layer (<c>SilkEngine.Mathematics.Internal</c>) because the root math
+/// types use it.
 /// </remarks>
 internal static class FormatUtil
 {

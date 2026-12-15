@@ -23,7 +23,10 @@ internal static class AssetConstants
     
     internal const string TextureAssetName = "texture";
     internal const string MeshAssetName = "mesh";
+    internal const string ShaderAssetName = "shader";
+    internal const string MaterialAssetName = "material";
     internal const string SceneAssetName = "scene";
+    internal const string PrefabAssetName = "prefab";
 }
 // 之后可以使用这个去替代const的str
 internal static class AssetType

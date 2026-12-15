@@ -10,7 +10,7 @@ internal static class SortKeyPacker
     public static uint MonotonicFloatBits(float f)
     {
         // Contract f ∈ [0,1]; Debug asserts guard the range, no cost in Release.
-        System.Diagnostics.Debug.Assert(f >= 0f && f <= 1f, "Depth01 越界，排序会错");
+        System.Diagnostics.Debug.Assert(f >= 0f && f <= 1f, "Depth01 is out of range; sorting would be wrong.");
 
         return BitConverter.SingleToUInt32Bits(f);
     }

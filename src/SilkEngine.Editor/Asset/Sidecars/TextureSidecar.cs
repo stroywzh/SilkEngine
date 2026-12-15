@@ -11,7 +11,7 @@ internal sealed record TextureImportSettings
 }
 
 /// <summary>Texture import record, schema v2: stable GUID plus settings hash; v1 records remain readable.</summary>
-internal sealed class TextureSidecar
+internal sealed class TextureSidecar : IImportSidecar
 {
     public const int CurrentSchemaVersion = 2;
     public const string TypeName = "texture";

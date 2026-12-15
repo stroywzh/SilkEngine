@@ -1,7 +1,7 @@
 using Silk.NET.Maths;
 using Silk.NET.OpenGL;
 using Silk.NET.Windowing;
-using SilkEngine.Rendering.Abstraction;
+
 
 namespace SilkEngine.Rendering.BuiltIn;
 
@@ -16,7 +16,7 @@ public sealed class SilkOpenGLBackend : RenderBackendBase
     /// <inheritdoc />
     public override string Name => "Silk.NET OpenGL";
 
-    // REN-N-01 override template (kept as a comment, not code): an implementation assembly that
+    // Override template (kept as a comment, not code): an implementation assembly that
     // declares [RenderCommand] structs gets a populated RenderCommandTable; before the first command it
     // gets an empty one, so this override always compiles:
     //
@@ -35,6 +35,9 @@ public sealed class SilkOpenGLBackend : RenderBackendBase
         options.FramesPerSecond = 0;
         options.ShouldSwapAutomatically = false;
         options.VSync = true;
+
+        // The built-in 3D path clears and tests depth every frame, so the window must own a depth buffer.
+        options.PreferredDepthBufferBits = 24;
 
         var window = Window.Create(options);
         try

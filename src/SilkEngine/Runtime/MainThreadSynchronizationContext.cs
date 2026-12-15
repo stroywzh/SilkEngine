@@ -7,10 +7,10 @@ namespace SilkEngine.Runtime;
 /// Synchronization context bound to the main-loop thread: posted work is pumped once per frame and
 /// <see cref="Send"/> blocks callers from other threads until the main thread runs the callback.
 /// </summary>
-/// <remarks>The context lives exactly as long as the main loop: <see cref="Install"/> creates it,
-/// <see cref="Shutdown"/> drains what is still queued on the loop thread, and <see cref="Uninstall"/>
-/// restores the previous ambient context. Work posted after shutdown is dropped instead of being queued
-/// into a context that will never be pumped again.</remarks>
+/// <remarks>The context lives exactly as long as the main loop: <see cref="Install"/> creates and installs it,
+/// <see cref="Shutdown"/> drains what is still queued on the loop thread, and <see cref="Uninstall"/> clears the
+/// ambient context when this instance is still the current one. Work posted after shutdown is dropped instead of
+/// being queued into a context that will never be pumped again.</remarks>
 internal class MainThreadSynchronizationContext : SynchronizationContext
 {
     private readonly ConcurrentQueue<(SendOrPostCallback Callback, object? State)> _queue = new();
@@ -103,7 +103,7 @@ internal class MainThreadSynchronizationContext : SynchronizationContext
     {
         if (!IsMainThread)
             throw new InvalidOperationException(
-                $"Pump 必须在主线程调用。(Main={MainThreadId}, Current={Environment.CurrentManagedThreadId}, CurrentName={Thread.CurrentThread.Name})"
+                $"Pump must be called on the main thread. (Main={MainThreadId}, Current={Environment.CurrentManagedThreadId}, CurrentName={Thread.CurrentThread.Name})"
             );
 
         var processed = 0;
@@ -131,7 +131,7 @@ internal class MainThreadSynchronizationContext : SynchronizationContext
         Pump(int.MaxValue);
     }
 
-    /// <summary>Restores the ambient context when this instance is still installed; safe to call with null.</summary>
+    /// <summary>Clears the ambient context when this instance is still installed; safe to call with null.</summary>
     internal static void Uninstall(MainThreadSynchronizationContext? context)
     {
         if (context is not null && ReferenceEquals(Current, context))

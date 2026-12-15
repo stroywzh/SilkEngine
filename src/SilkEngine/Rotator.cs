@@ -8,7 +8,7 @@ namespace SilkEngine;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Sign convention (frozen contract, OBS-01): positive pitch = nose up (Forward +X → +Z), positive
+/// Sign convention (frozen contract): positive pitch = nose up (Forward +X → +Z), positive
 /// yaw = turn right (Forward +X → +Y), positive roll = roll right (Right +Y → −Z).
 /// </para>
 /// <para>

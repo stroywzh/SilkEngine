@@ -1,4 +1,4 @@
-using SilkEngine.Rendering.Abstraction;
+using SilkEngine.Rendering;
 using SilkEngine.Runtime.Host;
 
 namespace SilkEngine.Runtime;

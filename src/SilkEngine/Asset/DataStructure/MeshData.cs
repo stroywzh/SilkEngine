@@ -1,4 +1,4 @@
-using SilkEngine.Rendering.Abstraction;
+using SilkEngine.Rendering;
 
 namespace SilkEngine.Asset.DataStructure;
 

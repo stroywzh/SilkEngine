@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using SilkEngine.Asset;
 using SilkEngine.Asset.DataStructure;
-using SilkEngine.Core.IO;
+using SilkEngine.Infrastructure.IO;
 using SilkEngine.Editor.Asset.Importing;
 using SilkEngine.Editor.Asset.Table;
 
@@ -21,6 +21,7 @@ public static class AssetEditor
         Import(new AssetImportRequest { ProjectRoot = projectRoot });
 
     /// <summary>Imports the project and writes the asset table.</summary>
+    /// <remarks>A missing <c>Assets/</c> folder is a failure: the existing table is never replaced with an empty one.</remarks>
     /// <exception cref="AggregateException">Strict mode and at least one source failed; the table is not written.</exception>
     public static AssetImportReport Import(AssetImportRequest request)
     {
@@ -31,6 +32,34 @@ public static class AssetEditor
 
         ProjectLayout layout = ProjectLayout.Create(request.ProjectRoot);
         var failures = new List<AssetImportFailure>();
+
+        if (!Directory.Exists(layout.AssetsRoot))
+        {
+            var error = new DirectoryNotFoundException(
+                $"Assets folder '{layout.AssetsRoot}' does not exist; the existing asset table is left untouched."
+            );
+            Log.Exception(error);
+            failures.Add(new AssetImportFailure(layout.AssetsRoot, error));
+            stopwatch.Stop();
+
+            if (request.Mode == AssetImportMode.Strict)
+            {
+                throw new AggregateException(
+                    $"Asset import failed for {failures.Count} source(s) under '{layout.ProjectRoot}'.",
+                    failures.Select(static failure => failure.Error)
+                );
+            }
+
+            return CreateReport(
+                0,
+                0,
+                0,
+                layout,
+                tableWritten: false,
+                stopwatch.Elapsed,
+                failures
+            );
+        }
 
         IReadOnlyList<DiscoveredAsset> discovered;
         try
@@ -59,8 +88,17 @@ public static class AssetEditor
         var imported = 0;
         var upToDate = 0;
 
+        // Dependency order: each importer declares its priority (materials after their shader/texture sources,
+        // prefabs after meshes/materials, scenes after meshes/materials/prefabs). Sorting by source path keeps
+        // the order deterministic and independent of filesystem enumeration, so a clean first import resolves
+        // every reference.
+        IReadOnlyList<DiscoveredAsset> ordered = discovered
+            .OrderBy(static asset => asset.Importer.ImportPriority)
+            .ThenBy(static asset => asset.SourcePath, StringComparer.Ordinal)
+            .ToList();
+
         var passWatch = Stopwatch.StartNew();
-        foreach (DiscoveredAsset asset in discovered)
+        foreach (DiscoveredAsset asset in ordered)
         {
             var importWatch = Stopwatch.StartNew();
             try

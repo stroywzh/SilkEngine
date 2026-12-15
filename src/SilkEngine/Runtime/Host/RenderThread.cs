@@ -1,6 +1,5 @@
 using System.Runtime.ExceptionServices;
 using SilkEngine.Rendering;
-using SilkEngine.Rendering.Abstraction;
 
 namespace SilkEngine.Runtime.Host;
 
@@ -16,6 +15,7 @@ internal sealed class RenderThread : EngineThread
     private ulong _publishedFrameId;
     private ulong _completedFrameId;
     private ulong _failedFrameId;
+    private SceneFrameSnapshot? _publishedScene;
     private int _ready;
     private int _stopping;
     private ExceptionDispatchInfo? _fault;
@@ -80,9 +80,10 @@ internal sealed class RenderThread : EngineThread
         }
     }
 
-    /// <summary>Publishes the frame announced by <see cref="Time"/> into the single slot.</summary>
-    /// <remarks>Main thread only; it is the sole writer of <c>_publishedFrameId</c>.</remarks>
-    internal void PublishFrame()
+    /// <summary>Publishes the frame announced by <see cref="Time"/> and its scene snapshot into the single slot.</summary>
+    /// <remarks>Main thread only; it is the sole writer of <c>_publishedFrameId</c> and <c>_publishedScene</c>. The
+    /// snapshot is written before the frame id, so the render thread observes the matching snapshot for the frame.</remarks>
+    internal void PublishFrame(SceneFrameSnapshot? scene)
     {
         CheckAvailable(CancellationToken.None);
 
@@ -100,6 +101,7 @@ internal sealed class RenderThread : EngineThread
                 "Frame ids must be consecutive from one."
             );
 
+        _publishedScene = scene;
         Volatile.Write(ref _publishedFrameId, frameId);
     }
 
@@ -179,7 +181,8 @@ internal sealed class RenderThread : EngineThread
             }
 
             // one read-only snapshot per frame; Time.FrameIndex stays the only writer.
-            var frameContext = new FrameContext(_pipeline, frameId);
+            var scene = _publishedScene;
+            var frameContext = new FrameContext(_pipeline, frameId, scene);
 
             _pipeline.RecordFrame(in frameContext);
             _backend.ExecuteFrame(in frameContext);

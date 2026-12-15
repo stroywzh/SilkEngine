@@ -8,7 +8,11 @@ namespace SilkEngine;
 /// Angles are in degrees. Methods with a "Deg" suffix take/return degrees;
 /// all other trigonometric methods take/return radians.
 /// </summary>
-/// <remarks>Unity-compatible surface kept for API parity; no in-repo callers yet.</remarks>
+/// <remarks>
+/// Unity-compatible surface kept for API parity. The <c>k</c>-prefixed constants (for example
+/// <see cref="kEpsilon"/>) follow the Unity naming convention for compatibility; new APIs must use PascalCase and
+/// must not add further <c>k</c>-prefixed public constants.
+/// </remarks>
 public static class EngineMath
 {
     /// <summary>Default tolerance for approximate float comparison.</summary>

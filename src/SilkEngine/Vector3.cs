@@ -11,6 +11,8 @@ namespace SilkEngine;
 /// mutators. <c>operator ==</c>, <see cref="Equals(Vector3)"/> and <see cref="GetHashCode"/> are
 /// exact and mutually consistent; use <see cref="Approximately(in Vector3, in Vector3)"/> when a
 /// tolerance is intended.
+/// <para>Unity-style lowercase members (<c>magnitude</c>, <c>sqrMagnitude</c>, <c>normalized</c>) are kept as a
+/// compatibility contract; new APIs must use PascalCase and must not extend this style.</para>
 /// </remarks>
 [MathValue("Vector3", "F3", "X", "Y", "Z")]
 public readonly partial struct Vector3 : IEquatable<Vector3>, IFormattable
@@ -245,14 +247,9 @@ public readonly partial struct Vector3 : IEquatable<Vector3>, IFormattable
     public static Vector3 operator /(Vector3 a, float d) => new(a.X / d, a.Y / d, a.Z / d);
 
     /// <summary>Explicit Vector3 → Vector4 conversion (w = 0).</summary>
-    /// <remarks>
-    /// Declared on the root side because <see cref="Vector4"/> lives in
-    /// <c>SilkEngine.Mathematics</c> and must not reference the root namespace (layering R4).
-    /// </remarks>
     public static explicit operator Vector4(Vector3 v) => new(v.X, v.Y, v.Z, 0f);
 
     /// <summary>Explicit Vector4 → Vector3 conversion (drops W).</summary>
-    /// <remarks>Declared on the root side for the same layering reason as the conversion above.</remarks>
     public static explicit operator Vector3(Vector4 v) => new(v.X, v.Y, v.Z);
 
 }

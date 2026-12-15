@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using SilkEngine.Asset.Abstractions;
+using SilkEngine.Asset.Internal.Serializer;
 
 namespace SilkEngine.Asset;
 
@@ -27,11 +28,14 @@ internal static class AssetSerializerRegistry
             return Application.AssetSerializers.TryGetValue(type, out serializer!);
     }
 
-    /// <summary>Registers the built-in serializers (texture, mesh and scene today).</summary>
+    /// <summary>Registers the built-in serializers (texture, mesh, shader, material, scene and prefab today).</summary>
     public static void RegisterDefaults()
     {
-        Register(new Internal.TextureSerializer());
-        Register(new Internal.MeshSerializer());
-        Register(new Internal.SceneSerializer());
+        Register(new TextureSerializer());
+        Register(new MeshSerializer());
+        Register(new ShaderSerializer());
+        Register(new MaterialSerializer());
+        Register(new SceneSerializer());
+        Register(new PrefabSerializer());
     }
 }

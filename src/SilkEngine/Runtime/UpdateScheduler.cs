@@ -12,7 +12,7 @@ namespace SilkEngine.Runtime;
 /// </remarks>
 internal static class UpdateScheduler
 {
-    private static readonly List<IUpdatable> _snapShot = new();
+    private static readonly List<IUpdatable> _snapshot = new();
     private static readonly Dictionary<IUpdatable, int> _orders = new();
     private static bool _dirty = false;
 
@@ -26,7 +26,7 @@ internal static class UpdateScheduler
 
         if (_orders.ContainsKey(target))
         {
-            Log.Debug($"重复注册{target.GetType().FullName}");
+            Log.Debug($"Duplicate registration for {target.GetType().FullName}.");
             return;
         }
 
@@ -43,7 +43,7 @@ internal static class UpdateScheduler
 
         if (!_orders.Remove(target))
         {
-            Log.Debug($"无效注销{target.GetType().FullName}");
+            Log.Debug($"Unregister called for an unknown target {target.GetType().FullName}.");
         }
 
         _dirty = true;
@@ -54,8 +54,8 @@ internal static class UpdateScheduler
     {
         if (_dirty)
         {
-            _snapShot.Clear();
-            _snapShot.AddRange(_orders.OrderBy(pair => pair.Value).Select(pair => pair.Key));
+            _snapshot.Clear();
+            _snapshot.AddRange(_orders.OrderBy(pair => pair.Value).Select(pair => pair.Key));
             _dirty = false;
         }
     }
@@ -63,7 +63,7 @@ internal static class UpdateScheduler
     /// <summary>Dispatches one update step to every snapshot entry.</summary>
     internal static void DispatchUpdate()
     {
-        foreach (var u in _snapShot)
+        foreach (var u in _snapshot)
         {
             u.UpdateInternal();
         }
@@ -72,7 +72,7 @@ internal static class UpdateScheduler
     /// <summary>Dispatches one late-update step to every snapshot entry.</summary>
     internal static void DispatchLateUpdate()
     {
-        foreach (var u in _snapShot)
+        foreach (var u in _snapshot)
         {
             u.LateUpdateInternal();
         }
@@ -81,7 +81,7 @@ internal static class UpdateScheduler
     /// <summary>Dispatches one fixed-step update to every snapshot entry.</summary>
     internal static void DispatchFixedUpdate()
     {
-        foreach (var u in _snapShot)
+        foreach (var u in _snapshot)
         {
             u.FixedUpdateInternal();
         }

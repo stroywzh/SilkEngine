@@ -1,5 +1,5 @@
 using System.Runtime.InteropServices;
-using SilkEngine.Rendering.Abstraction;
+
 using SilkEngine.Rendering.Attributes;
 
 namespace SilkEngine.Rendering;
@@ -44,10 +44,10 @@ internal static class SetConstantBufferExecutor
     public static void Execute(ReadOnlySpan<byte> param, ref CommandContext ctx)
     {
         var cmd = MemoryMarshal.Read<SetConstantBufferCommand>(param);
-        IRenderDeviceV2 device =
-            ctx.DeviceV2
+        IConstantBufferBindingDevice device =
+            ctx.ConstantBufferDevice
             ?? throw new NotSupportedException(
-                "SetConstantBuffer requires a device that implements IRenderDeviceV2."
+                "SetConstantBuffer requires a device that implements IConstantBufferBindingDevice."
             );
         device.BindConstantBuffer(cmd.Binding, cmd.Buffer, cmd.OffsetBytes, cmd.SizeBytes);
     }

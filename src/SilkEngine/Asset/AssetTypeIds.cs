@@ -12,6 +12,15 @@ internal static class AssetTypeIds
     /// <summary>Mesh payload: interleaved vertex bytes followed by index bytes.</summary>
     public static readonly AssetTypeId Mesh = new(1);
 
-    /// <summary>Scene document payload; value 2 and 3 remain reserved.</summary>
+    /// <summary>Shader document: vertex and fragment GLSL source.</summary>
+    public static readonly AssetTypeId Shader = new(2);
+
+    /// <summary>Material document: shader and main texture identities plus the base color.</summary>
+    public static readonly AssetTypeId Material = new(3);
+
+    /// <summary>Scene document payload.</summary>
     public static readonly AssetTypeId Scene = new(4);
+
+    /// <summary>Prefab object graph: entities and components with one root.</summary>
+    public static readonly AssetTypeId Prefab = new(5);
 }

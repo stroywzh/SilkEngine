@@ -29,7 +29,7 @@ namespace SilkEngine.SourceGen.Rendering
             "SilkEngine.Rendering.Attributes.RenderCommandAttribute";
 
         private const string CommandBufferMetadataName =
-            "SilkEngine.Rendering.Abstraction.ICommandBuffer";
+            "SilkEngine.Rendering.ICommandBuffer";
 
         public void Initialize(IncrementalGeneratorInitializationContext context)
         {
@@ -43,9 +43,8 @@ namespace SilkEngine.SourceGen.Rendering
                 .Select(static (m, _) => m!)
                 .Collect();
 
-            // REN-N-02: the table depends only on the collected commands plus a cheap boolean gate.
-            // REN-N-01 adds that gate: a backend assembly needs a (possibly empty) table even before
-            // its first command exists.
+            // The table depends only on the collected commands plus a cheap boolean gate: a backend
+            // assembly needs a (possibly empty) table even before its first command exists.
             var needsTable = context.CompilationProvider.Select(
                 static (compilation, _) => NeedsEmptyTable(compilation)
             );
@@ -55,8 +54,8 @@ namespace SilkEngine.SourceGen.Rendering
                 static (spc, pair) => EmitTable(spc, pair.Left, pair.Right)
             );
 
-            // C-07 + REN-N-02: the recording extensions additionally depend on whether this assembly
-            // owns ICommandBuffer, but that gate stays a cheap boolean select.
+            // The recording extensions additionally depend on whether this assembly owns ICommandBuffer,
+            // but that gate stays a cheap boolean select.
             var ownsCommandBuffer = context.CompilationProvider.Select(
                 static (compilation, _) => OwnsCommandBuffer(compilation)
             );
@@ -193,11 +192,11 @@ namespace SilkEngine.SourceGen.Rendering
             bool needsEmptyTable
         )
         {
-            // PR-A convention: a generator that finds no input emits no files and reports no
-            // diagnostics. This analyzer is attached to every runtime project (B6), so it has to be
-            // a no-op in compilations without [RenderCommand] declarations — except in an assembly
-            // that hosts a render backend: it needs an empty table so its override of Dispatch binds
-            // to RenderCommandTable before the first command exists (REN-N-01).
+            // Convention: a generator that finds no input emits no files and reports no diagnostics.
+            // This analyzer is attached to every runtime project, so it has to be a no-op in compilations
+            // without [RenderCommand] declarations — except in an assembly that hosts a render backend:
+            // it needs an empty table so its override of Dispatch binds to RenderCommandTable before the
+            // first command exists.
             if (models.IsDefaultOrEmpty)
             {
                 if (needsEmptyTable)
@@ -251,15 +250,17 @@ namespace SilkEngine.SourceGen.Rendering
                 EmitCommandTable(valid, ctxFullName, tableNamespace!)
             );
 
-            // REN-N-01: the declaring assembly also gets an assembly-local, non-extension recorder, so
+            // The declaring assembly also gets an assembly-local, non-extension recorder, so
             // a backend can record its own commands without hand-writing MemoryMarshal plumbing.
             spc.AddSource("RenderCommandRecorder.g.cs", EmitRecorder(valid, tableNamespace!));
         }
 
         /// <summary>
         /// Whether this compilation needs a command table even without any [RenderCommand] declaration:
-        /// it hosts a render backend. Detected from the syntax (a type deriving from
-        /// RenderBackendBase), so the gate stays a cheap boolean input for the incremental pipeline.
+        /// it hosts a render backend. Detected from the semantic inheritance chain (a type deriving,
+        /// directly or indirectly, from RenderBackendBase), so qualified names, aliases and intermediate
+        /// base classes are all recognized while the gate stays a cheap boolean input for the incremental
+        /// pipeline.
         /// </summary>
         private static bool NeedsEmptyTable(Compilation compilation)
         {
@@ -271,22 +272,51 @@ namespace SilkEngine.SourceGen.Rendering
             )
                 return false;
 
-            foreach (var tree in compilation.SyntaxTrees)
+            INamedTypeSymbol? backendBase = compilation.GetTypeByMetadataName(
+                "SilkEngine.Rendering.RenderBackendBase"
+            );
+            if (backendBase is null)
+                return false;
+
+            return ContainsBackend(compilation.Assembly.GlobalNamespace, backendBase);
+        }
+
+        private static bool ContainsBackend(
+            INamespaceSymbol container,
+            INamedTypeSymbol backendBase
+        )
+        {
+            foreach (INamedTypeSymbol type in container.GetTypeMembers())
             {
-                foreach (var node in tree.GetRoot().DescendantNodes())
-                {
-                    if (
-                        node is TypeDeclarationSyntax type
-                        && type.BaseList is not null
-                        && type.BaseList.Types.Any(t =>
-                            t.Type.ToString() == "RenderBackendBase"
-                            || t.Type.ToString() == "SilkEngine.Rendering.RenderBackendBase"
-                        )
-                    )
-                    {
-                        return true;
-                    }
-                }
+                if (ContainsBackend(type, backendBase))
+                    return true;
+            }
+
+            foreach (INamespaceSymbol child in container.GetNamespaceMembers())
+            {
+                if (ContainsBackend(child, backendBase))
+                    return true;
+            }
+
+            return false;
+        }
+
+        private static bool ContainsBackend(INamedTypeSymbol type, INamedTypeSymbol backendBase)
+        {
+            for (
+                INamedTypeSymbol? current = type.BaseType;
+                current is not null;
+                current = current.BaseType
+            )
+            {
+                if (SymbolEqualityComparer.Default.Equals(current, backendBase))
+                    return true;
+            }
+
+            foreach (INamedTypeSymbol nested in type.GetTypeMembers())
+            {
+                if (ContainsBackend(nested, backendBase))
+                    return true;
             }
 
             return false;
@@ -304,13 +334,13 @@ namespace SilkEngine.SourceGen.Rendering
             sb.AppendLine("#nullable enable");
             sb.AppendLine("namespace " + ns + ";");
             sb.AppendLine();
-            sb.AppendLine("/// <summary>Assembly-local recording helpers for [RenderCommand] structs (REN-N-01).</summary>");
+            sb.AppendLine("/// <summary>Assembly-local recording helpers for [RenderCommand] structs.</summary>");
             sb.AppendLine("internal static class RenderCommandRecorder");
             sb.AppendLine("{");
             foreach (var c in cmds)
             {
                 sb.Append(
-                        "    public static void Record(global::SilkEngine.Rendering.Abstraction.ICommandBuffer buffer, in "
+                        "    public static void Record(global::SilkEngine.Rendering.ICommandBuffer buffer, in "
                     )
                     .Append(c.CommandFullName)
                     .AppendLine(" command)");
@@ -349,8 +379,8 @@ namespace SilkEngine.SourceGen.Rendering
             for (var i = 0; i < groups.Count; i++)
             {
                 var group = groups[i];
-                // REN-R-5: the hint name is derived from the namespace, not from the group index, so
-                // adding/moving a command cannot rename (and thereby duplicate) a generated file.
+                // The hint name is derived from the namespace, not from the group index, so adding or
+                // moving a command cannot rename (and thereby duplicate) a generated file.
                 var hint =
                     groups.Count == 1
                         ? "RenderCommandExtensions.g.cs"
@@ -436,7 +466,7 @@ namespace SilkEngine.SourceGen.Rendering
             foreach (var c in cmds)
             {
                 sb.Append(
-                        "    public static void Record(this global::SilkEngine.Rendering.Abstraction.ICommandBuffer buffer, in "
+                        "    public static void Record(this global::SilkEngine.Rendering.ICommandBuffer buffer, in "
                     )
                     .Append(c.CommandFullName)
                     .AppendLine(" command)");
@@ -506,7 +536,7 @@ namespace SilkEngine.SourceGen.Rendering
         /// <summary>
         /// Comparable source position of a command declaration. Participates in the incremental
         /// equality so that moving a command inside its file re-runs the node and refreshes the
-        /// diagnostic locations (REV-049).
+        /// diagnostic locations.
         /// </summary>
         internal readonly record struct SourcePosition(string File, int Start, int Length);
 
