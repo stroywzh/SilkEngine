@@ -1,115 +1,52 @@
-using System.IO;
-using System.Text;
 using SilkEngine.Asset;
 using SilkEngine.Asset.Abstractions;
 using SilkEngine.Asset.DataStructure;
+using SilkEngine.Asset.Internal;
 using SilkEngine.Asset.Payload;
 using SilkEngine.Rendering;
-using SilkEngine.Infrastructure.Serialization;
 
 namespace SilkEngine.Asset.Internal.Serializer;
 
+internal sealed record MeshContent(MeshData Data, int TotalBytes);
+
 /// <summary>Runtime mesh serializer: header plus content-addressed artifact, no sidecar or source read.</summary>
-internal sealed class MeshSerializer : IAssetSerializer
+internal sealed class MeshSerializer : AssetSerializerBase<MeshContent, Mesh>
 {
-    public AssetTypeId Type => AssetTypeIds.Mesh;
+    public override AssetTypeId Type => AssetTypeIds.Mesh;
 
-    public Type AssetClrType => typeof(Mesh);
-
-    // Thread-pool thread only: reads the table header and streams the artifact into a pooled buffer, then returns
-    // a draft; the engine registers and binds it.
-    public AssetDraft Deserialize(in AssetLoadSource source)
+    protected override MeshContent LoadData(in AssetLoadSource source)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(source.ProjectPath);
-
-        if (string.IsNullOrEmpty(source.Header))
-        {
-            throw new AssetLoadException(
-                AssetLoadFailure.DeserializeFailed,
-                $"Mesh header missing for '{source.ProjectPath}'. Reimport the asset."
-            );
-        }
-
-        if (string.IsNullOrEmpty(source.ArtifactPath) || !File.Exists(source.ArtifactPath))
-        {
-            throw new AssetLoadException(
-                AssetLoadFailure.ArtifactMissing,
-                $"Mesh artifact missing for '{source.ProjectPath}'. Reimport the asset."
-            );
-        }
-
-        MeshData data;
-        try
-        {
-            data = JsonCodec.Decode<MeshData>(
-                Encoding.UTF8.GetBytes(source.Header),
-                source.ProjectPath
-            );
-        }
-        catch (InvalidDataException error)
-        {
-            throw new AssetLoadException(
-                AssetLoadFailure.DeserializeFailed,
-                $"Mesh header for '{source.ProjectPath}' is invalid: {error.Message}",
-                error
-            );
-        }
-
+        MeshData data = DecodeHeader<MeshData>(in source);
         int indexElementSize = IndexElementSize(data, source.ProjectPath);
         int totalBytes = Validate(data, indexElementSize, source.ProjectPath);
-
-        byte[] bytes = PayloadPool.Rent(totalBytes);
-        try
-        {
-            using var stream = new FileStream(
-                source.ArtifactPath,
-                FileMode.Open,
-                FileAccess.Read,
-                FileShare.Read
-            );
-
-            long length = stream.Length;
-            if (length != totalBytes)
-            {
-                throw new AssetLoadException(
-                    AssetLoadFailure.DeserializeFailed,
-                    $"Mesh payload for '{source.ProjectPath}' has {length} bytes, "
-                        + $"expected {totalBytes} (vertex {data.VertexBytes} + index {data.IndexBytes})."
-                );
-            }
-
-            stream.ReadExactly(bytes.AsSpan(0, totalBytes));
-        }
-        catch (AssetLoadException)
-        {
-            PayloadPool.Return(bytes);
-            throw;
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            PayloadPool.Return(bytes);
-            throw new AssetLoadException(
-                AssetLoadFailure.DeserializeFailed,
-                $"Mesh artifact for '{source.ProjectPath}' cannot be read: {error.Message}",
-                error
-            );
-        }
-
-        var payload = new MeshPayload(
-            bytes,
-            data.VertexBytes,
-            data.IndexBytes,
-            data.VertexCount,
-            data.IndexCount,
-            data.VertexStride,
-            data.IndexFormat
-        );
-
-        return new AssetDraft(payload)
-        {
-            AssetFactory = handle => new Mesh(handle, data),
-        };
+        return new MeshContent(data, totalBytes);
     }
+
+    protected override IAssetPayload CreatePayload(MeshContent data, in AssetLoadSource source)
+    {
+        byte[] bytes = ReadArtifactPayload(in source, data, data.TotalBytes);
+        MeshData mesh = data.Data;
+
+        return new MeshPayload(
+            bytes,
+            mesh.VertexBytes,
+            mesh.IndexBytes,
+            mesh.VertexCount,
+            mesh.IndexCount,
+            mesh.VertexStride,
+            mesh.IndexFormat
+        );
+    }
+
+    protected override Mesh CreateAsset(AssetHandle handle, MeshContent data) =>
+        new(handle, data.Data);
+
+    protected override string DescribePayloadSizeMismatch(
+        MeshContent data,
+        int expectedBytes,
+        long actualBytes
+    ) =>
+        $"expected {expectedBytes} (vertex {data.Data.VertexBytes} + index {data.Data.IndexBytes}).";
 
     private static int IndexElementSize(MeshData data, string projectPath) =>
         data.IndexFormat switch

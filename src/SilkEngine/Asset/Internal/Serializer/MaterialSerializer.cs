@@ -1,55 +1,23 @@
-using System.IO;
 using SilkEngine.Asset;
-using SilkEngine.Asset.Abstractions;
 using SilkEngine.Asset.DataStructure;
-using SilkEngine.Asset.Payload;
-using SilkEngine.Infrastructure.Serialization;
+using SilkEngine.Asset.Internal;
 
 namespace SilkEngine.Asset.Internal.Serializer;
+internal sealed record MaterialContent(
+    AssetRef<Shader> Shader,
+    AssetRef<Texture> MainTexture,
+    Color BaseColor
+);
 
 /// <summary>Runtime material serializer: decodes shader/texture identities and the base color from the artifact.</summary>
-internal sealed class MaterialSerializer : IAssetSerializer
+internal sealed class MaterialSerializer : AssetSerializerBase<MaterialContent, Material>
 {
-    public AssetTypeId Type => AssetTypeIds.Material;
 
-    public Type AssetClrType => typeof(Material);
+    public override AssetTypeId Type => AssetTypeIds.Material;
 
-    public AssetDraft Deserialize(in AssetLoadSource source)
+    protected override MaterialContent LoadData(in AssetLoadSource source)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(source.ProjectPath);
-
-        if (string.IsNullOrEmpty(source.ArtifactPath) || !File.Exists(source.ArtifactPath))
-        {
-            throw new AssetLoadException(
-                AssetLoadFailure.ArtifactMissing,
-                $"Material artifact missing for '{source.ProjectPath}'. Reimport the asset."
-            );
-        }
-
-        MaterialData data;
-        try
-        {
-            data = JsonCodec.Decode<MaterialData>(
-                File.ReadAllBytes(source.ArtifactPath),
-                source.ProjectPath
-            );
-        }
-        catch (InvalidDataException error)
-        {
-            throw new AssetLoadException(
-                AssetLoadFailure.DeserializeFailed,
-                $"Material artifact for '{source.ProjectPath}' is invalid: {error.Message}",
-                error
-            );
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            throw new AssetLoadException(
-                AssetLoadFailure.DeserializeFailed,
-                $"Material artifact for '{source.ProjectPath}' cannot be read: {error.Message}",
-                error
-            );
-        }
+        MaterialData data = DecodeArtifact<MaterialData>(in source);
 
         AssetGuid shader = ParseGuid(data.Shader, required: true, source.ProjectPath, "shader");
         AssetGuid mainTexture = ParseGuid(
@@ -61,15 +29,13 @@ internal sealed class MaterialSerializer : IAssetSerializer
         Color baseColor = ParseColor(data.BaseColor, source.ProjectPath);
 
         var shaderRef = new AssetRef<Shader>(shader);
-        var textureRef = mainTexture.IsValid
-            ? new AssetRef<Texture>(mainTexture)
-            : default;
+        var textureRef = mainTexture.IsValid ? new AssetRef<Texture>(mainTexture) : default;
 
-        return new AssetDraft(new EmptyPayload())
-        {
-            AssetFactory = handle => new Material(handle, shaderRef, textureRef, baseColor),
-        };
+        return new MaterialContent(shaderRef, textureRef, baseColor);
     }
+
+    protected override Material CreateAsset(AssetHandle handle, MaterialContent data) =>
+        new(handle, data.Shader, data.MainTexture, data.BaseColor);
 
     private static AssetGuid ParseGuid(
         string? text,
