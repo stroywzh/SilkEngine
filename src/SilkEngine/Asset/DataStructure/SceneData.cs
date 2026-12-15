@@ -21,24 +21,6 @@ public sealed class SceneData
     public List<PrefabInstanceData>? Prefabs { get; init; } = new();
 }
 
-/// <summary>One prefab placement declared in a scene document.</summary>
-/// <remarks>The runtime artifact stores the prefab asset identity; the editor source document stores a
-/// project-relative prefab path and resolves it during import.</remarks>
-public sealed class PrefabInstanceData
-{
-    /// <summary>Prefab asset identity (runtime artifact) or prefab source path (editor source before import).</summary>
-    public string Prefab { get; set; } = string.Empty;
-
-    /// <summary>Root node position (three floats); replaces the prefab root's local position.</summary>
-    public float[] Position { get; init; } = [0f, 0f, 0f];
-
-    /// <summary>Optional root rotation (four floats, x y z w); omitted keeps the prefab root's authored rotation.</summary>
-    public float[]? Rotation { get; init; }
-
-    /// <summary>Optional root scale (three floats); omitted keeps the prefab root's authored scale.</summary>
-    public float[]? Scale { get; init; }
-}
-
 /// <summary>One entity of a scene document.</summary>
 public sealed class EntityData
 {

@@ -1,5 +1,3 @@
-
-
 namespace SilkEngine.Rendering.Assets;
 
 /// <summary>Shared 1x1 white texture drawn in place of a texture that failed to upload.</summary>

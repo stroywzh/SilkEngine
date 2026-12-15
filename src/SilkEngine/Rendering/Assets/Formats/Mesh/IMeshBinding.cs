@@ -1,5 +1,3 @@
-
-
 namespace SilkEngine.Rendering.Assets;
 
 /// <summary>Binding backed by a mesh: the vertex/index device buffers plus the metadata needed to draw.</summary>

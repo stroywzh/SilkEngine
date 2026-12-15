@@ -1,6 +1,5 @@
 using SilkEngine.Asset;
 
-
 namespace SilkEngine.Rendering.Assets;
 
 /// <summary>Bindings currently available to the render side; the pipeline resolves handles or scene asset identities.</summary>

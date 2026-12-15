@@ -1,6 +1,5 @@
 using System.Runtime.ExceptionServices;
 
-
 namespace SilkEngine.Rendering.Assets;
 
 /// <summary>Runtime binding of one uploaded mesh: the mesh asset and its two device buffers.</summary>

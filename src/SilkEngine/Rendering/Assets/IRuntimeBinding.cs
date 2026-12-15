@@ -1,5 +1,3 @@
-
-
 namespace SilkEngine.Rendering.Assets;
 
 /// <summary>Device resource bound to one loaded asset; owned by the runtime table and released on the render thread.</summary>

@@ -3,7 +3,6 @@ using SilkEngine.Asset;
 using SilkEngine.Asset.Abstractions;
 using SilkEngine.Asset.Internal;
 
-
 namespace SilkEngine.Rendering.Assets;
 
 /// <summary>Render-thread table of device bindings for loaded assets; owns and releases every binding it creates.</summary>
@@ -20,7 +19,11 @@ public sealed class RenderAssetBindingTable : IRenderResourceTable
 
     // Types the default composition must be able to upload; a missing uploader here is an assembly error.
     private static readonly Type[] BuiltInRenderableTypes =
-        [typeof(Texture), typeof(Mesh), typeof(Shader)];
+    [
+        typeof(Texture),
+        typeof(Mesh),
+        typeof(Shader),
+    ];
 
     private readonly AssetRenderBridge _source;
     private readonly object _gate = new();
@@ -163,11 +166,7 @@ public sealed class RenderAssetBindingTable : IRenderResourceTable
 
         // No retry: record the failure and give textures the fallback; a later Unload + Load recovers the asset.
         _scheduler.TryMarkFailed(guid, "the render side invalidated the binding");
-        if (
-            _source.TryGetView(guid, out AssetView view)
-            && view.Asset is Texture
-            && !IsBound(guid)
-        )
+        if (_source.TryGetView(guid, out AssetView view) && view.Asset is Texture && !IsBound(guid))
             AddBinding(guid, EnsureFallback(_device!), owned: false);
 
         return true;

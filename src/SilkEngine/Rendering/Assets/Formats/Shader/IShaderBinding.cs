@@ -1,5 +1,3 @@
-
-
 namespace SilkEngine.Rendering.Assets;
 
 /// <summary>Binding backed by a compiled material shader: the device program and its material pipeline state.</summary>

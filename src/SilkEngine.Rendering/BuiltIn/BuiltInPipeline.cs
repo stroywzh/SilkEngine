@@ -1,4 +1,3 @@
-
 using SilkEngine.Rendering.Assets;
 
 namespace SilkEngine.Rendering.BuiltIn;
@@ -100,7 +99,11 @@ public sealed class BuiltInPipeline : RenderPipelineBase
     }
 
     // Scene path: the snapshot is the only source of camera and draw items; meshes without a live binding are skipped.
-    private void RecordScene(ICommandBuffer commands, in SceneFrameSnapshot scene, in FrameContext context)
+    private void RecordScene(
+        ICommandBuffer commands,
+        in SceneFrameSnapshot scene,
+        in FrameContext context
+    )
     {
         RecordSceneClear(commands);
 

@@ -62,3 +62,30 @@ internal interface IAssetUploader
     /// <summary>Uploads the asset's payload and returns the binding that owns the device resource.</summary>
     AssetUploadResult TryUpload(in AssetUploadContext context, out IRuntimeBinding binding);
 }
+
+/// <summary>Render-side effects an upload run applies to the owning binding table.</summary>
+public interface IAssetUploadHost
+{
+    /// <summary>Attempts to read the asset record for <paramref name="assetId"/>.</summary>
+    internal bool TryGetView(AssetGuid assetId, out AssetView view);
+
+    /// <summary>True when <paramref name="assetId"/> already has a live binding.</summary>
+    bool IsBound(AssetGuid assetId);
+
+    /// <summary>Releases the render pin for <paramref name="assetId"/>.</summary>
+    void DropPin(AssetGuid assetId);
+
+    /// <summary>Counts one pending id discarded because its asset or view was unavailable.</summary>
+    void CountDropped();
+
+    /// <summary>Installs an uploaded binding owned by the table.</summary>
+    void AddUploadedBinding(AssetGuid assetId, IRuntimeBinding binding);
+
+    /// <summary>Records one failed upload attempt and applies the table's fallback policy.</summary>
+    internal void ReportUploadFailure(
+        IRenderDevice device,
+        AssetGuid assetId,
+        IAsset asset,
+        IAssetUploader uploader
+    );
+}

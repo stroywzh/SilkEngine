@@ -1,5 +1,3 @@
-
-
 namespace SilkEngine.Rendering.Assets;
 
 /// <summary>Binding backed by a sampled texture: the device handle plus the source pixel size.</summary>

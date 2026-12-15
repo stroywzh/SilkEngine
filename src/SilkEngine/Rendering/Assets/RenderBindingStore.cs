@@ -1,6 +1,5 @@
 using SilkEngine.Asset;
 
-
 namespace SilkEngine.Rendering.Assets;
 
 /// <summary>Slot, free-slot, generation and handle mapping of the render binding table.</summary>

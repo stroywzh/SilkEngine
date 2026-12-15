@@ -4,33 +4,6 @@ using SilkEngine.Asset.Abstractions;
 
 namespace SilkEngine.Rendering.Assets;
 
-/// <summary>Render-side effects an upload run applies to the owning binding table.</summary>
-internal interface IAssetUploadHost
-{
-    /// <summary>Attempts to read the asset record for <paramref name="assetId"/>.</summary>
-    bool TryGetView(AssetGuid assetId, out AssetView view);
-
-    /// <summary>True when <paramref name="assetId"/> already has a live binding.</summary>
-    bool IsBound(AssetGuid assetId);
-
-    /// <summary>Releases the render pin for <paramref name="assetId"/>.</summary>
-    void DropPin(AssetGuid assetId);
-
-    /// <summary>Counts one pending id discarded because its asset or view was unavailable.</summary>
-    void CountDropped();
-
-    /// <summary>Installs an uploaded binding owned by the table.</summary>
-    void AddUploadedBinding(AssetGuid assetId, IRuntimeBinding binding);
-
-    /// <summary>Records one failed upload attempt and applies the table's fallback policy.</summary>
-    void ReportUploadFailure(
-        IRenderDevice device,
-        AssetGuid assetId,
-        IAsset asset,
-        IAssetUploader uploader
-    );
-}
-
 /// <summary>Pending ids, uploader set and per-frame upload budget for the render binding table.</summary>
 /// <remarks>
 /// Pending and failed state is guarded by the gate shared with the owning table. The upload loop runs on the render
