@@ -283,7 +283,7 @@ public sealed class PassExecutionTests
 
     private sealed class RecordingBackend : IRenderBackend
     {
-        private readonly FakeDevice _device = new();
+        private readonly TestDevice _device = new();
 
         internal int RentCount { get; private set; }
         internal int RecycleCount { get; private set; }
@@ -291,6 +291,7 @@ public sealed class PassExecutionTests
 
         public string Name => "Recording backend";
         public IRenderDevice? Device => _device;
+        public IRenderSurface? Surface => null;
         public void Initialize() { }
 
         public ICommandBuffer RentCommandBuffer()
@@ -305,43 +306,4 @@ public sealed class PassExecutionTests
         public void Dispose() { }
     }
 
-    private sealed class FakeDevice : IRenderDevice
-    {
-        public bool IsClosing => false;
-        public (int Width, int Height) FramebufferSize => (0, 0);
-        public RenderCapabilities Capabilities => default;
-        public void PumpEvents() { }
-        public void MakeCurrent() { }
-        public void Present() { }
-        public void WaitIdle() { }
-        public void BindRenderTarget(RenderTargetHandle target) => throw new NotSupportedException();
-        public void UnbindRenderTarget() => throw new NotSupportedException();
-        public void SetViewport(int x, int y, int width, int height) => throw new NotSupportedException();
-        public void SetScissor(int x, int y, int w, int h) => throw new NotSupportedException();
-        public void ClearColor(Color color) => throw new NotSupportedException();
-        public void ClearDepth(float depth) => throw new NotSupportedException();
-        public BufferHandle CreateBuffer(in BufferDesc desc) => throw new NotSupportedException();
-        public void UpdateBuffer(BufferHandle buffer, ReadOnlySpan<byte> data, int offsetBytes = 0) =>
-            throw new NotSupportedException();
-        public void DestroyBuffer(BufferHandle buffer) => throw new NotSupportedException();
-        public void BindVertexBuffer(BufferHandle buffer, uint stride) => throw new NotSupportedException();
-        public void BindIndexBuffer(BufferHandle buffer, IndexFormat format) => throw new NotSupportedException();
-        public TextureHandle CreateTexture(int width, int height, ReadOnlySpan<byte> rgbaPixels) =>
-            throw new NotSupportedException();
-        public TextureHandle CreateTexture(in TextureDesc desc) => throw new NotSupportedException();
-        public void BindTexture(uint slot, TextureHandle texture) => throw new NotSupportedException();
-        public ShaderHandle CreateShader(in ShaderDesc desc) => throw new NotSupportedException();
-        public PipelineStateHandle CreatePipelineState(in PipelineStateDesc desc) =>
-            throw new NotSupportedException();
-        public void SetPipelineState(PipelineStateHandle pipelineState) => throw new NotSupportedException();
-        public void DestroyTexture(TextureHandle texture) => throw new NotSupportedException();
-        public void DestroyShader(ShaderHandle shader) => throw new NotSupportedException();
-        public void DestroyPipelineState(PipelineStateHandle pipelineState) =>
-            throw new NotSupportedException();
-        public void DrawIndexed(int indexCount, int startIndex, int baseVertex) =>
-            throw new NotSupportedException();
-        public void Draw(int vertexCount, int startVertex) => throw new NotSupportedException();
-        public void Barrier() => throw new NotSupportedException();
-        public void Dispose() { }
-    }
 }

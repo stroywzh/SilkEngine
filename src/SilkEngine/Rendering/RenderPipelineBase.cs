@@ -1,14 +1,11 @@
 
-using SilkEngine.Rendering.Assets;
-
 namespace SilkEngine.Rendering;
 
 /// <summary>Rents one buffer per frame, records commands and submits non-empty buffers.</summary>
 public abstract class RenderPipelineBase : RenderLifecycleBase, IRenderPipeline
 {
-    private IRenderBackend _backend;
+    private IRenderBackend _backend = null!;
     private PipelineState _state;
-    private RenderAssetBindingTable _bindings;
 
     /// <summary>Gets the backend supplied to <see cref="Initialize"/>.</summary>
     protected IRenderBackend Backend =>
@@ -16,9 +13,6 @@ public abstract class RenderPipelineBase : RenderLifecycleBase, IRenderPipeline
     protected IRenderDevice Device =>
         Backend.Device
         ?? throw new InvalidOperationException($"{Name} is not initialized.");
-    protected RenderAssetBindingTable BindingTable =>
-        _bindings ?? throw new InvalidOperationException($"{Name} is not initialized.");
-
     /// <inheritdoc />
     public void Initialize(IRenderBackend backend)
     {
@@ -36,8 +30,6 @@ public abstract class RenderPipelineBase : RenderLifecycleBase, IRenderPipeline
         CaptureOwnerThread();
         _state = PipelineState.Initializing;
 
-        // The table exists before the derived initialization so pipeline resources may bind to it.
-        _bindings = new RenderAssetBindingTable();
         RunInitializeCore(onFaulted: () => _state = PipelineState.Faulted, core: OnInitializeCore);
         _state = PipelineState.Initialized;
     }
@@ -56,7 +48,6 @@ public abstract class RenderPipelineBase : RenderLifecycleBase, IRenderPipeline
 
             try
             {
-                _bindings.Drain(Device);
                 RecordCommands(buffer, context);
                 if (buffer.CommandsCount > 0)
                 {
@@ -136,7 +127,6 @@ public abstract class RenderPipelineBase : RenderLifecycleBase, IRenderPipeline
         _state = PipelineState.Disposed;
         try
         {
-            _bindings?.Dispose(Device);
             DisposeCoreOnce();
         }
         finally

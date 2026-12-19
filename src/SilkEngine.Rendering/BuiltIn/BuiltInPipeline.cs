@@ -28,6 +28,7 @@ public sealed class BuiltInPipeline : RenderPipelineBase
     private TextureHandle _whiteTexture;
     private bool _whiteTextureReady;
     private bool _reportedMissingCamera;
+    private readonly RenderAssetBindingTable _bindings = BuiltInRenderAssets.CreateBindingTable();
     private readonly Action<RenderPipelineBuilder>? _configurePasses;
     private CompiledPassPlan? _passPlan;
 
@@ -48,7 +49,7 @@ public sealed class BuiltInPipeline : RenderPipelineBase
         _configurePasses = configurePasses;
 
     // Resources are resolved through the table; the pipeline holds no asset objects.
-    private IRenderResourceTable Table => BindingTable;
+    private IRenderResourceTable Table => _bindings;
 
     protected override void OnInitializeCore()
     {
@@ -56,12 +57,9 @@ public sealed class BuiltInPipeline : RenderPipelineBase
             Backend.Device
             ?? throw new InvalidOperationException($"{Name}: the backend has no device.");
 
-        if (device is IConstantBufferBindingDevice && device.Capabilities.SupportsConstantBuffers)
-        {
-            _unlitMesh = UnlitMeshProgram.Create(device);
-            _whiteTexture = device.CreateTexture(1, 1, WhitePixel);
-            _whiteTextureReady = true;
-        }
+        _unlitMesh = UnlitMeshProgram.Create(device);
+        _whiteTexture = device.CreateTexture(1, 1, WhitePixel);
+        _whiteTextureReady = true;
 
         var builder = new RenderPipelineBuilder();
         builder.AddPass(BuiltInPassIds.Clear, 100, new ClearPass(this));
@@ -74,6 +72,8 @@ public sealed class BuiltInPipeline : RenderPipelineBase
     {
         if (Backend.Device is not { } device)
             return;
+
+        _bindings.Dispose(device);
 
         if (_unlitMesh is not null)
         {
@@ -104,7 +104,8 @@ public sealed class BuiltInPipeline : RenderPipelineBase
     {
         CompiledPassPlan plan = _passPlan
             ?? throw new InvalidOperationException($"{Name} has no compiled pass plan.");
-        plan.Record(in context, commands, BindingTable);
+        _bindings.Drain(Device);
+        plan.Record(in context, commands, _bindings);
     }
 
     private void RecordClear(ICommandBuffer commands)
@@ -161,27 +162,31 @@ public sealed class BuiltInPipeline : RenderPipelineBase
         BuildSceneDraws(draws, in camera);
 
         _unlitMesh.BeginFrame(commands, context.FrameIndex, in viewProjection);
-
-        // Start the 3D pass from the far plane.
-        var clearDepth = new ClearDepthCommand(
-            new RenderTargetHandle(BuiltInRenderTargets.Window),
-            1f
-        );
-        commands.Record(in clearDepth);
-
-        for (int i = 0; i < _sceneDraws.Count; i++)
+        try
         {
-            int drawIndex = _sceneDraws[i].DrawIndex;
-            SceneMeshDraw draw = draws[drawIndex];
+            // Start the 3D pass from the far plane.
+            var clearDepth = new ClearDepthCommand(
+                new RenderTargetHandle(BuiltInRenderTargets.Window),
+                1f
+            );
+            commands.Record(in clearDepth);
 
-            // A mesh whose binding is not uploaded yet is skipped until a later frame.
-            if (!Table.TryGetBinding<IMeshBinding>(draw.Mesh, out IMeshBinding mesh))
-                continue;
+            for (int i = 0; i < _sceneDraws.Count; i++)
+            {
+                int drawIndex = _sceneDraws[i].DrawIndex;
+                SceneMeshDraw draw = draws[drawIndex];
 
-            RecordMeshDraw(_unlitMesh, commands, mesh, in draw);
+                // A mesh whose binding is not uploaded yet is skipped until a later frame.
+                if (!Table.TryGetBinding<IMeshBinding>(draw.Mesh, out IMeshBinding mesh))
+                    continue;
+
+                RecordMeshDraw(_unlitMesh, commands, mesh, in draw);
+            }
         }
-
-        _unlitMesh.EndFrame();
+        finally
+        {
+            _unlitMesh.EndFrame();
+        }
     }
 
     // Material resolution: a valid material with a live shader binding draws through the material shader with its

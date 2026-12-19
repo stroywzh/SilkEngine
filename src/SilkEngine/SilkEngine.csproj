@@ -23,6 +23,7 @@
     <ItemGroup>
         <InternalsVisibleTo Include="SilkEngine.Asset.Tests" />
         <InternalsVisibleTo Include="SilkEngine.Editor" />
+        <InternalsVisibleTo Include="SilkEngine.Rendering" />
         <InternalsVisibleTo Include="SilkEngine.Rendering.Tests" />
     </ItemGroup>
     <ItemGroup>

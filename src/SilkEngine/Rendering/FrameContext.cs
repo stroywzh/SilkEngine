@@ -33,13 +33,9 @@ public ref struct CommandContext
     /// <summary>Device that executes the recorded commands.</summary>
     public IRenderDevice Device { get; internal set; }
 
-    /// <summary>Device viewed as a constant-buffer binding capability, or <c>null</c> when the backend lacks it.</summary>
-    public IConstantBufferBindingDevice? ConstantBufferDevice { get; internal set; }
-
     /// <summary>Creates the execution context.</summary>
     internal CommandContext(IRenderDevice device)
     {
         Device = device;
-        ConstantBufferDevice = device as IConstantBufferBindingDevice;
     }
 }

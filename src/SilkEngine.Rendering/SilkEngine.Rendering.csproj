@@ -10,9 +10,13 @@
         <CompilerGeneratedFilesOutputPath>$(BaseIntermediateOutputPath)generated</CompilerGeneratedFilesOutputPath>
     </PropertyGroup>
 
-    <ItemGroup>
-        <ProjectReference Include="..\SilkEngine\SilkEngine.csproj" />
-    </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\SilkEngine\SilkEngine.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="SilkEngine.Rendering.Tests" />
+  </ItemGroup>
 
     <!-- The same analyzer assembly is attached to both runtime projects. Generators must emit
        no files and report no diagnostics when their inputs are absent. -->

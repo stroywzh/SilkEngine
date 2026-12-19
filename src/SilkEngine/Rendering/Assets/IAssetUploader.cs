@@ -64,7 +64,7 @@ internal interface IAssetUploader
 }
 
 /// <summary>Render-side effects an upload run applies to the owning binding table.</summary>
-public interface IAssetUploadHost
+internal interface IAssetUploadHost
 {
     /// <summary>Attempts to read the asset record for <paramref name="assetId"/>.</summary>
     internal bool TryGetView(AssetGuid assetId, out AssetView view);

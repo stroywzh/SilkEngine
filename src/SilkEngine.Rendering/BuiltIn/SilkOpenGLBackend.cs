@@ -8,8 +8,8 @@ namespace SilkEngine.Rendering.BuiltIn;
 /// <summary>Silk.NET window/context factory and CPU command consumer, driven by one render thread.</summary>
 /// <remarks>
 /// Window, GL context and presentation are owned by the device created in <see cref="CreateDevice"/>
-/// the backend keeps only the factory and the command queue. Window events are pumped through
-/// the device, which is why this type no longer implements <see cref="IRenderWindowHost"/>.
+/// the backend keeps only the factory and the command queue. The device also provides the presentation
+/// surface exposed through <see cref="IRenderBackend.Surface"/>.
 /// </remarks>
 public sealed class SilkOpenGLBackend : RenderBackendBase
 {

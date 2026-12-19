@@ -1,13 +1,11 @@
 namespace SilkEngine.Rendering;
 
-/// <summary>Optional window event and lifetime capability, always driven on the render thread.</summary>
-/// <remarks>This interface reports closing state, the drawable size, and pumps native events only;
-/// it does not present. <see cref="IRenderDevice"/> extends it, so the object that owns the window also
-/// owns make-current and presentation; the backend owns neither. There is deliberately no
-/// callback-based render entry.</remarks>
-public interface IRenderWindowHost
+/// <summary>A presentation surface driven by the host on the render thread.</summary>
+/// <remarks>The backend owns the surface lifetime. It reports window state and drawable size, pumps events,
+/// and presents a completed frame; it does not own device resources.</remarks>
+public interface IRenderSurface
 {
-    /// <summary>Gets whether new rendering must stop because the window is closing.</summary>
+    /// <summary>Gets whether new rendering must stop because the surface is closing.</summary>
     bool IsClosing { get; }
 
     /// <summary>Gets the drawable size in pixels; a zero dimension means "not known yet".</summary>
@@ -18,4 +16,7 @@ public interface IRenderWindowHost
     /// <summary>Pumps window events without executing a submit.</summary>
     /// <remarks>Exceptions propagate to the render loop and fault its cross-thread protocol.</remarks>
     void PumpEvents();
+
+    /// <summary>Presents the frame just executed.</summary>
+    void Present();
 }

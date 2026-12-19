@@ -1,3 +1,5 @@
+using SilkEngine.Rendering.BuiltIn;
+
 namespace SilkEngine.Rendering;
 
 /// <summary>Constant-binding points used by the built-in shaders.</summary>

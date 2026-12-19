@@ -11,12 +11,13 @@ internal enum BackendState : byte
     Disposed,
 }
 
-/// <summary>Owns the backend state machine and its device.</summary>
+/// <summary>Owns the backend state machine, its device and optional presentation surface.</summary>
 public abstract class RenderBackendBase : RenderLifecycleBase, IRenderBackend
 {
     private readonly CommandQueue _queue;
     private BackendState _state;
     private IRenderDevice? _device;
+    private IRenderSurface? _surface;
     private bool _inCallback;
 
     protected RenderBackendBase()
@@ -26,6 +27,9 @@ public abstract class RenderBackendBase : RenderLifecycleBase, IRenderBackend
 
     /// <inheritdoc />
     public IRenderDevice? Device => _device;
+
+    /// <inheritdoc />
+    public IRenderSurface? Surface => _surface;
 
     /// <summary>Gets the device, throwing when the backend is not initialized.</summary>
     protected IRenderDevice RequireDevice() => _device ?? throw new ObjectDisposedException(Name);
@@ -46,7 +50,11 @@ public abstract class RenderBackendBase : RenderLifecycleBase, IRenderBackend
         _state = BackendState.Initializing;
         RunInitializeCore(
             onFaulted: () => _state = BackendState.Faulted,
-            core: () => _device = CreateDevice()
+            core: () =>
+            {
+                _device = CreateDevice();
+                _surface = CreateSurface(_device);
+            }
         );
         _state = BackendState.Initialized;
 
@@ -107,6 +115,7 @@ public abstract class RenderBackendBase : RenderLifecycleBase, IRenderBackend
         try
         {
             _queue.Execute(device, in frameContext);
+            _surface?.Present();
         }
         finally
         {
@@ -136,9 +145,15 @@ public abstract class RenderBackendBase : RenderLifecycleBase, IRenderBackend
         }
     }
 
-    /// <summary>Creates the device (context, window host and presentation) exactly once.</summary>
+    /// <summary>Creates the device and its resources exactly once.</summary>
     /// <returns>The device owned by this backend.</returns>
     protected abstract IRenderDevice CreateDevice();
+
+    /// <summary>
+    /// Gets the presentation surface created with the device; the default reuses the device when it
+    /// implements <see cref="IRenderSurface"/>.
+    /// </summary>
+    protected virtual IRenderSurface? CreateSurface(IRenderDevice device) => device as IRenderSurface;
 
     /// <summary>
     /// Dispatches one recorded command through this assembly's command table.
@@ -156,10 +171,11 @@ public abstract class RenderBackendBase : RenderLifecycleBase, IRenderBackend
     internal bool DispatchCommand(byte id, ReadOnlySpan<byte> payload, ref CommandContext ctx) =>
         Dispatch(id, payload, ref ctx);
 
-    /// <summary>Disposes the device (context, window, GL objects) exactly once.</summary>
+    /// <summary>Disposes the device exactly once.</summary>
     protected override void OnDisposeCore()
     {
         var device = _device;
+        _surface = null;
         _device = null;
         device?.Dispose();
     }

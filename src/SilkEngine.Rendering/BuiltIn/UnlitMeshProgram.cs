@@ -72,9 +72,8 @@ public sealed class UnlitMeshProgram : IDisposable
     }
 
     /// <summary>Creates the shader, the depth-tested pipeline state and the constant buffer.</summary>
-    /// <param name="device">Device that owns the resources; it must support constant-buffer binding.</param>
+    /// <param name="device">Device that owns the resources.</param>
     /// <returns>The program, to be released with <see cref="Dispose"/>.</returns>
-    /// <exception cref="NotSupportedException">The device does not bind constant buffers.</exception>
     /// <exception cref="ShaderCompileException">Shader compilation or linking failed.</exception>
     /// <exception cref="RenderDeviceException">
     /// The CPU constant layout does not match the shader block, or the shader breaks the material block contract.
@@ -82,13 +81,6 @@ public sealed class UnlitMeshProgram : IDisposable
     public static UnlitMeshProgram Create(IRenderDevice device)
     {
         ArgumentNullException.ThrowIfNull(device);
-
-        if (device is not IConstantBufferBindingDevice || !device.Capabilities.SupportsConstantBuffers)
-        {
-            throw new NotSupportedException(
-                "The built-in unlit mesh program requires a device with constant-buffer support."
-            );
-        }
 
         if (
             Unsafe.SizeOf<CameraFrameConstants>() != CameraFrameConstants.SizeBytes
@@ -153,16 +145,23 @@ public sealed class UnlitMeshProgram : IDisposable
             throw new InvalidOperationException("BeginFrame was already called for this frame.");
 
         _frameOpen = true;
-        _constants.BeginFrame(frameIndex);
-
-        uint offset = _constants.Write(new CameraFrameConstants(viewProjection));
-        var setConstants = new SetConstantBufferCommand(
-            _constants.Buffer,
-            offset,
-            CameraFrameConstants.SizeBytes,
-            ShaderConstantBindings.Frame
-        );
-        commands.Record(in setConstants);
+        try
+        {
+            _constants.BeginFrame(frameIndex);
+            ConstantRange camera = _constants.Write(new CameraFrameConstants(viewProjection));
+            var setConstants = new SetConstantBufferCommand(
+                camera.Buffer,
+                camera.OffsetBytes,
+                CameraFrameConstants.SizeBytes,
+                ShaderConstantBindings.Frame
+            );
+            commands.Record(in setConstants);
+        }
+        catch
+        {
+            _frameOpen = false;
+            throw;
+        }
     }
 
     /// <summary>Records one indexed draw through the built-in unlit pipeline state (no texture).</summary>
@@ -220,10 +219,10 @@ public sealed class UnlitMeshProgram : IDisposable
     // Pipeline state is set by the caller; then constants, geometry bindings and the indexed draw.
     private void RecordDrawCore(ICommandBuffer commands, IMeshBinding mesh, in Float4x4 world, Color tint)
     {
-        uint offset = _constants.Write(new MeshDrawConstants(world, tint));
+        ConstantRange constants = _constants.Write(new MeshDrawConstants(world, tint));
         var setConstants = new SetConstantBufferCommand(
-            _constants.Buffer,
-            offset,
+            constants.Buffer,
+            constants.OffsetBytes,
             MeshDrawConstants.SizeBytes,
             ShaderConstantBindings.Draw
         );
@@ -251,8 +250,14 @@ public sealed class UnlitMeshProgram : IDisposable
         if (!_frameOpen)
             throw new InvalidOperationException("BeginFrame must be called before EndFrame.");
 
-        _frameOpen = false;
-        _constants.Upload();
+        try
+        {
+            _constants.Upload();
+        }
+        finally
+        {
+            _frameOpen = false;
+        }
     }
 
     /// <summary>Releases the shader, the pipeline state and the constant buffer.</summary>

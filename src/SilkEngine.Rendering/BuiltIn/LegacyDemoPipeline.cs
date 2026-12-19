@@ -26,8 +26,8 @@ public sealed class LegacyDemoPipeline : RenderPipelineBase
     private bool _triangleReady;
     private TexturedQuad.Resources _quad;
     private bool _quadReady;
-    private bool _quadUsesConstants;
     private ConstantArena? _constants;
+    private readonly RenderAssetBindingTable _bindings = BuiltInRenderAssets.CreateBindingTable();
 
     // Reused every frame so collecting bindings does not allocate.
     private readonly List<ITextureBinding> _textures = new();
@@ -35,7 +35,7 @@ public sealed class LegacyDemoPipeline : RenderPipelineBase
     public override string Name => "Legacy 2D Demo Pipeline";
 
     // Resources are resolved through the table; the pipeline holds no asset objects.
-    private IRenderResourceTable Table => BindingTable;
+    private IRenderResourceTable Table => _bindings;
 
     protected override void OnInitializeCore()
     {
@@ -46,18 +46,8 @@ public sealed class LegacyDemoPipeline : RenderPipelineBase
         _triangle = DebugTriangle.Create(device);
         _triangleReady = true;
 
-        if (device is IConstantBufferBindingDevice && device.Capabilities.SupportsConstantBuffers)
-        {
-            _constants = new ConstantArena(device);
-            _quad = TexturedQuad.Create(device);
-            _quadUsesConstants = true;
-        }
-        else
-        {
-            _quad = TexturedQuad.CreateLegacy(device);
-            _quadUsesConstants = false;
-        }
-
+        _constants = new ConstantArena(device);
+        _quad = TexturedQuad.Create(device);
         _quadReady = true;
     }
 
@@ -65,6 +55,8 @@ public sealed class LegacyDemoPipeline : RenderPipelineBase
     {
         if (Backend.Device is not { } device)
             return;
+
+        _bindings.Dispose(device);
 
         if (_constants is not null)
         {
@@ -99,6 +91,8 @@ public sealed class LegacyDemoPipeline : RenderPipelineBase
 
     protected override void RecordCommands(ICommandBuffer commands, FrameContext context)
     {
+        _bindings.Drain(Device);
+
         // One shared clock for every DEBUG consumer, advanced once per recorded frame.
         _elapsedSeconds = (_elapsedSeconds + Time.DeltaSeconds) % (EngineMath.PI * 2);
         _carouselSeconds += Time.DeltaSeconds;
@@ -110,16 +104,12 @@ public sealed class LegacyDemoPipeline : RenderPipelineBase
         _textures.Clear();
         Table.CollectBindings<ITextureBinding>(_textures);
 
-        if (_quadUsesConstants && _constants is not null)
-        {
-            _constants.BeginFrame(context.FrameIndex);
-            RecordCarousel(commands);
-            _constants.Upload();
-        }
-        else
-        {
-            RecordSingleTexture(commands);
-        }
+        ConstantArena constants =
+            _constants
+            ?? throw new InvalidOperationException($"{Name} has no constant arena.");
+        constants.BeginFrame(context.FrameIndex);
+        RecordCarousel(commands);
+        constants.Upload();
 
         RecordDebugViewport(commands);
         RecordWhiteTriangle(commands);
@@ -162,16 +152,8 @@ public sealed class LegacyDemoPipeline : RenderPipelineBase
 
         ITextureBinding binding = _textures[index];
         DrawConstants2D constants = BuildContainConstants(binding.Width, binding.Height, alpha);
-        uint offset = _constants.Write(in constants);
-        TexturedQuad.RecordDraw(commands, binding.Handle, _constants.Buffer, offset);
-    }
-
-    private void RecordSingleTexture(ICommandBuffer commands)
-    {
-        if (!_quadReady || _textures.Count == 0)
-            return;
-
-        TexturedQuad.RecordLegacy(commands, in _quad, _textures[0].Handle);
+        ConstantRange range = _constants.Write(in constants);
+        TexturedQuad.RecordDraw(commands, binding.Handle, range.Buffer, range.OffsetBytes);
     }
 
     private DrawConstants2D BuildContainConstants(int texWidth, int texHeight, float alpha)

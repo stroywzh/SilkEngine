@@ -64,30 +64,6 @@ public static class TexturedQuad
         }
         """;
 
-    private const string LegacyVertexShaderSource = """
-        #version 330
-        layout (location = 0) in vec2 aPosition;
-        out vec2 vUV;
-        void main()
-        {
-            vUV = aPosition * 0.5 + 0.5;
-            gl_Position = vec4(aPosition, 0.0, 1.0);
-        }
-        """;
-
-    private const string LegacyFragmentShaderSource = """
-        #version 330
-        in vec2 vUV;
-        uniform sampler2D uTexture;
-        out vec4 FragColor;
-        void main()
-        {
-            vec2 uv = vUV;
-            uv.y = 1.0 - uv.y;
-            FragColor = texture(uTexture, uv);
-        }
-        """;
-
     /// <summary>GPU resources of the quad; release them with <see cref="Destroy"/>.</summary>
     public readonly struct Resources
     {
@@ -141,22 +117,9 @@ public static class TexturedQuad
         );
     }
 
-    /// <summary>Creates the quad resources without constants, for devices that do not support constant buffers.</summary>
-    /// <param name="device">Device that owns the resources.</param>
-    /// <returns>Handles to release with <see cref="Destroy"/>.</returns>
-    /// <exception cref="ShaderCompileException">Shader compilation or linking failed.</exception>
-    public static Resources CreateLegacy(IRenderDevice device) =>
-        CreateResources(
-            device,
-            LegacyVertexShaderSource,
-            LegacyFragmentShaderSource,
-            BlendMode.None,
-            []
-        );
-
     /// <summary>Binds the quad's pipeline state and vertex buffer for a batch of draws.</summary>
     /// <param name="commands">Writable command buffer of the current frame.</param>
-    /// <param name="resources">Resources returned by <see cref="Create"/> or <see cref="CreateLegacy"/>.</param>
+    /// <param name="resources">Resources returned by <see cref="Create"/>.</param>
     /// <exception cref="ArgumentNullException"><paramref name="commands"/> is null.</exception>
     public static void BindState(ICommandBuffer commands, in Resources resources)
     {
@@ -217,26 +180,6 @@ public static class TexturedQuad
     {
         BindState(commands, in resources);
         RecordDraw(commands, texture, constantBuffer, constantOffset);
-    }
-
-    /// <summary>Records one full-screen draw with the constant-free legacy shader.</summary>
-    /// <param name="commands">Writable command buffer of the current frame.</param>
-    /// <param name="resources">Resources returned by <see cref="CreateLegacy"/>.</param>
-    /// <param name="texture">Texture sampled by the fragment stage.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="commands"/> is null.</exception>
-    public static void RecordLegacy(
-        ICommandBuffer commands,
-        in Resources resources,
-        TextureHandle texture
-    )
-    {
-        BindState(commands, in resources);
-
-        var bindTexture = new BindTextureCommand(texture, TextureSlot);
-        commands.Record(in bindTexture);
-
-        var draw = new DrawCommand(VertexCount, 0);
-        commands.Record(in draw);
     }
 
     /// <summary>Releases the quad resources.</summary>

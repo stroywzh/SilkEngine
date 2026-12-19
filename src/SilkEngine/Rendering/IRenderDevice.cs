@@ -1,19 +1,10 @@
 namespace SilkEngine.Rendering;
 
-/// <summary>The rendering device (RHI): owns the context, presents frames and executes recorded commands.</summary>
-public interface IRenderDevice : IRenderWindowHost, IDisposable
+/// <summary>The rendering device: owns graphics resources and executes recorded commands.</summary>
+public interface IRenderDevice : IDisposable
 {
-    /// <summary>Makes this device's context current on the calling thread.</summary>
-    void MakeCurrent();
-
-    /// <summary>Presents the frame just executed (swap buffers).</summary>
-    void Present();
-
     /// <summary>Blocks until the device has finished its queued work (best effort).</summary>
     void WaitIdle();
-
-    /// <summary>Gets the capabilities actually implemented by this device.</summary>
-    RenderCapabilities Capabilities { get; }
 
     // RenderTarget
     void BindRenderTarget(RenderTargetHandle target);
@@ -79,6 +70,17 @@ public interface IRenderDevice : IRenderWindowHost, IDisposable
 
     /// <summary>Binds a texture to a texture slot.</summary>
     void BindTexture(uint slot, TextureHandle texture);
+
+    /// <summary>Binds a byte range of a uniform buffer to a constant-binding point.</summary>
+    /// <param name="binding">Constant-binding point used by the shader's uniform block.</param>
+    /// <param name="buffer">Uniform buffer created with <see cref="BufferUsage.Uniform"/>.</param>
+    /// <param name="offsetBytes">Byte offset of the range; must satisfy the device's uniform alignment.</param>
+    /// <param name="sizeBytes">Size of the range in bytes.</param>
+    /// <exception cref="ArgumentException">The buffer handle is unknown or not a uniform buffer.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The range is empty, exceeds the buffer, or the offset is misaligned.
+    /// </exception>
+    void BindConstantBuffer(ushort binding, BufferHandle buffer, uint offsetBytes, uint sizeBytes);
 
     /// <summary>Compiles and links a shader program.</summary>
     /// <exception cref="ShaderCompileException">Compilation or linking failed.</exception>

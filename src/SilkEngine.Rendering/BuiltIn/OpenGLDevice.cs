@@ -9,8 +9,8 @@ namespace SilkEngine.Rendering.BuiltIn;
 /// <summary>GL command implementation: the only place that talks to the GL API for draw/state/resource work.</summary>
 /// <remarks>
 /// <para>
-/// The device owns the initialized window and its GL context, presents frames and keeps the GL objects it
-/// creates; every GL call stays on the device's render thread.
+/// The device owns the initialized window and its GL context, keeps the GL objects it creates and
+/// provides the presentation surface; every GL call stays on the device's render thread.
 /// </para>
 /// <para>
 /// Resource scope is the minimum viable set: buffers, 2D RGBA8 textures, linked
@@ -18,7 +18,7 @@ namespace SilkEngine.Rendering.BuiltIn;
 /// Capabilities that are not implemented throw <see cref="NotSupportedException"/>.
 /// </para>
 /// </remarks>
-internal sealed unsafe class OpenGLDevice : IConstantBufferBindingDevice
+internal sealed unsafe class OpenGLDevice : IRenderDevice, IRenderSurface
 {
     // GL enums used for uniform-buffer binding; kept as literals so the device does not depend on
     // optional Silk.NET enum members.
@@ -85,11 +85,6 @@ internal sealed unsafe class OpenGLDevice : IConstantBufferBindingDevice
             _gl.GetInteger((GetPName)GlUniformBufferOffsetAlignment)
         );
     }
-
-    /// <summary>Gets what this implementation actually supports.</summary>
-    /// <remarks>Barrier is not implemented, so <see cref="RenderCapabilities.SupportsBarrier"/> stays false.</remarks>
-    public RenderCapabilities Capabilities =>
-        new(true, true, true, true, barrier: false, constantBuffers: true);
 
     // ───────────────────────── state / render target ─────────────────────────
 
@@ -688,11 +683,8 @@ internal sealed unsafe class OpenGLDevice : IConstantBufferBindingDevice
         }
     }
 
-    /// <summary>Not implemented by the built-in device.</summary>
-    public void Barrier() =>
-        throw new NotSupportedException(
-            "Barrier is not implemented by the built-in OpenGL device."
-        );
+    /// <summary>Waits for all submitted GL work to finish.</summary>
+    public void Barrier() => _gl.Finish();
 
     // ───────────────────────── lifecycle ─────────────────────────
 
@@ -711,9 +703,6 @@ internal sealed unsafe class OpenGLDevice : IConstantBufferBindingDevice
 
     /// <inheritdoc />
     public void PumpEvents() => _window.DoEvents();
-
-    /// <inheritdoc />
-    public void MakeCurrent() => _context.MakeCurrent();
 
     /// <inheritdoc />
     public void Present() => _context.SwapBuffers();

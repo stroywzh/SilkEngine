@@ -62,7 +62,7 @@ internal sealed class CommandQueue
         lease.State = LeaseState.Submitted;
     }
 
-    /// <summary>Executes every pending submission and presents the frame.</summary>
+    /// <summary>Executes every pending submission.</summary>
     internal void Execute(IRenderDevice device, in FrameContext frameContext)
     {
         ArgumentNullException.ThrowIfNull(device);
@@ -70,8 +70,6 @@ internal sealed class CommandQueue
         try
         {
             var context = new CommandContext(device);
-
-            device.MakeCurrent();
 
             while (_pending.Count > 0)
             {
@@ -94,9 +92,6 @@ internal sealed class CommandQueue
                 store.Reset();
                 _freeStores.Push(store);
             }
-
-            // Presentation belongs to the frame, not to the commands.
-            device.Present();
         }
         catch
         {

@@ -1,6 +1,6 @@
 namespace SilkEngine.Rendering;
 
-/// <summary>Owns the command-buffer queue, executes a frame on the device and creates that device.</summary>
+/// <summary>Owns the device, its optional presentation surface and the command-buffer queue.</summary>
 public interface IRenderBackend : IDisposable
 {
     /// <summary>Gets the backend display name.</summary>
@@ -8,6 +8,9 @@ public interface IRenderBackend : IDisposable
 
     /// <summary>Gets the device created by <see cref="Initialize"/>, or <c>null</c> before initialization and after disposal.</summary>
     IRenderDevice? Device { get; }
+
+    /// <summary>Gets the presentation surface, or <c>null</c> when rendering has no window.</summary>
+    IRenderSurface? Surface { get; }
 
     /// <summary>Initializes the backend and creates its device.</summary>
     void Initialize();

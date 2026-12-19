@@ -6,6 +6,6 @@ public interface IShaderBinding : IRuntimeBinding
     /// <summary>Device shader program owned by this binding.</summary>
     ShaderHandle Handle { get; }
 
-    /// <summary>Pipeline state built over <see cref="Handle"/> for <see cref="MaterialShaderLayout"/>.</summary>
+    /// <summary>Pipeline state built over <see cref="Handle"/> by the built-in material pipeline.</summary>
     PipelineStateHandle PipelineState { get; }
 }

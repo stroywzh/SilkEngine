@@ -1,6 +1,4 @@
-//TODO: 这个文件需要后续想办法拆出去，这东西应该作为业务而不是框架实现
-
-namespace SilkEngine.Rendering;
+namespace SilkEngine.Rendering.BuiltIn;
 
 /// <summary>Uniform block layout every mesh material shader must declare.</summary>
 /// <remarks>

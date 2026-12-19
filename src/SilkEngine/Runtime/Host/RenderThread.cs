@@ -11,7 +11,7 @@ internal sealed class RenderThread : EngineThread
 
     private readonly IRenderPipeline _pipeline;
     private readonly IRenderBackend _backend;
-    private IRenderWindowHost? _host;
+    private IRenderSurface? _surface;
     private ulong _publishedFrameId;
     private ulong _completedFrameId;
     private ulong _failedFrameId;
@@ -44,8 +44,7 @@ internal sealed class RenderThread : EngineThread
 
             _backend.Initialize();
 
-            // The device owns the window, so the host capability is resolved after Initialize.
-            _host = _backend.Device;
+            _surface = _backend.Surface;
 
             _pipeline.Initialize(_backend);
 
@@ -160,8 +159,8 @@ internal sealed class RenderThread : EngineThread
     {
         try
         {
-            _host?.PumpEvents();
-            if (_host?.IsClosing == true)
+            _surface?.PumpEvents();
+            if (_surface?.IsClosing == true)
             {
                 RequestStop();
                 return;
@@ -208,10 +207,10 @@ internal sealed class RenderThread : EngineThread
     /// first unknown frame does not resize to nothing; a resize-hook failure is a single-frame failure.</remarks>
     private void SyncFramebufferSize()
     {
-        if (_host is null)
+        if (_surface is null)
             return;
 
-        var size = _host.FramebufferSize;
+        var size = _surface.FramebufferSize;
         if (size.Width <= 0 || size.Height <= 0)
             return;
         if (size.Width == _framebufferWidth && size.Height == _framebufferHeight)

@@ -4,8 +4,12 @@ using System.Runtime.InteropServices;
 
 namespace SilkEngine.Rendering;
 
-// Render-thread only. One uniform buffer split into per-frame slices: each frame writes CPU staging and
-// uploads the used range once; a slice must not be rewritten while an in-flight frame still references it.
+/// <summary>A byte range inside one uniform buffer owned by a <see cref="ConstantArena"/>.</summary>
+internal readonly record struct ConstantRange(BufferHandle Buffer, uint OffsetBytes);
+
+// Render-thread only. Three rotating frame slices; a slice grows by whole uniform-buffer chunks
+// when a frame needs more than one chunk. A slice must not be rewritten while an in-flight
+// frame still references it.
 internal sealed class ConstantArena
 {
     internal const int SliceCount = 3;
@@ -13,53 +17,80 @@ internal sealed class ConstantArena
     internal const int Alignment = 256;
 
     private readonly IRenderDevice _device;
-    private readonly BufferHandle _buffer;
-    private readonly byte[] _staging = new byte[SliceCount * SliceSizeBytes];
+    private readonly List<Chunk>[] _slices = [new(), new(), new()];
     private int _sliceIndex;
+    private int _chunkIndex;
     private int _usedBytes;
 
     internal ConstantArena(IRenderDevice device)
     {
         _device = device ?? throw new ArgumentNullException(nameof(device));
-        _buffer = device.CreateBuffer(
-            new BufferDesc(SliceCount * SliceSizeBytes, BufferUsage.Uniform)
-        );
     }
-
-    internal BufferHandle Buffer => _buffer;
 
     internal void BeginFrame(ulong frameIndex)
     {
         _sliceIndex = (int)(frameIndex % SliceCount);
+        _chunkIndex = 0;
         _usedBytes = 0;
     }
 
-    internal uint Write<T>(in T value)
+    internal ConstantRange Write<T>(in T value)
         where T : unmanaged
     {
         int size = Unsafe.SizeOf<T>();
         int offsetInSlice = (_usedBytes + Alignment - 1) / Alignment * Alignment;
         if (offsetInSlice + size > SliceSizeBytes)
         {
-            throw new InvalidOperationException(
-                $"Constant arena slice overflow: {offsetInSlice + size} B exceeds {SliceSizeBytes} B."
-            );
+            _chunkIndex++;
+            _usedBytes = 0;
+            offsetInSlice = 0;
         }
 
-        uint absoluteOffset = (uint)(_sliceIndex * SliceSizeBytes + offsetInSlice);
-        MemoryMarshal.Write(_staging.AsSpan((int)absoluteOffset, size), in value);
+        Chunk chunk = EnsureChunk(_chunkIndex);
+        MemoryMarshal.Write(chunk.Staging.AsSpan(offsetInSlice, size), in value);
         _usedBytes = offsetInSlice + size;
-        return absoluteOffset;
+        return new ConstantRange(chunk.Buffer, (uint)offsetInSlice);
     }
 
     internal void Upload()
     {
-        if (_usedBytes == 0)
+        if (_chunkIndex == 0 && _usedBytes == 0)
             return;
 
-        int sliceBase = _sliceIndex * SliceSizeBytes;
-        _device.UpdateBuffer(_buffer, _staging.AsSpan(sliceBase, _usedBytes), sliceBase);
+        List<Chunk> chunks = _slices[_sliceIndex];
+        for (int i = 0; i < _chunkIndex; i++)
+            _device.UpdateBuffer(chunks[i].Buffer, chunks[i].Staging);
+        if (_usedBytes > 0)
+            _device.UpdateBuffer(chunks[_chunkIndex].Buffer, chunks[_chunkIndex].Staging.AsSpan(0, _usedBytes));
     }
 
-    internal void Dispose() => _device.DestroyBuffer(_buffer);
+    internal void Dispose()
+    {
+        foreach (List<Chunk> chunks in _slices)
+        {
+            foreach (Chunk chunk in chunks)
+                _device.DestroyBuffer(chunk.Buffer);
+            chunks.Clear();
+        }
+    }
+
+    private Chunk EnsureChunk(int index)
+    {
+        List<Chunk> chunks = _slices[_sliceIndex];
+        while (chunks.Count <= index)
+        {
+            var staging = new byte[SliceSizeBytes];
+            BufferHandle buffer = _device.CreateBuffer(
+                new BufferDesc(SliceSizeBytes, BufferUsage.Uniform)
+            );
+            chunks.Add(new Chunk(buffer, staging));
+        }
+        return chunks[index];
+    }
+
+    private sealed class Chunk(BufferHandle buffer, byte[] staging)
+    {
+        internal BufferHandle Buffer { get; } = buffer;
+        internal byte[] Staging { get; } = staging;
+    }
 }
