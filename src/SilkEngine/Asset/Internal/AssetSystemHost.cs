@@ -303,6 +303,11 @@ internal static class AssetSystemHost
             return unloaded;
         }
 
+        // Do not report success for a record that is not ready to unload (for example while its
+        // decode is still in flight); otherwise the queued command cannot release anything.
+        if (!Store.TryGet(guid, out AssetView view) || !view.Lifetime.RetentionCount)
+            return false;
+
         Dispatcher.Submit(AssetCommand.Unload(guid));
         return true;
     }
@@ -391,14 +396,14 @@ internal static class AssetSystemHost
         return new AssetHandle<T>(assetBase.Guid, asset, assetBase.Lifetime);
     }
 
-    /// <summary>Takes one caller ticket on a loaded asset; returns null when the record is gone.</summary>
-    internal static AssetHandle<T>? TryAcquireHandle<T>(AssetGuid guid)
+    /// <summary>Takes one render pin on a retained asset; returns null when the record or its retention is gone.</summary>
+    internal static AssetHandle<T>? TryAcquireRenderPin<T>(AssetGuid guid)
         where T : IAsset
     {
         if (!Store.TryGet(guid, out AssetView view) || view.Asset is not T typed)
             return null;
 
-        if (!view.Lifetime.AddTicketCount())
+        if (!view.Lifetime.TryAddRenderTicket())
             return null;
 
         return new AssetHandle<T>(guid, typed, view.Lifetime);

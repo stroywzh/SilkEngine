@@ -2,7 +2,7 @@ using SilkEngine.Asset.Abstractions;
 
 namespace SilkEngine.Asset;
 
-/// <summary>Published runtime record: the asset, its one-shot payload lease and its lifetime.</summary>
+/// <summary>Published runtime record: the asset, its record-owned payload lease and its lifetime.</summary>
 internal readonly record struct AssetView(
     AssetGuid Guid,
     IAsset Asset,

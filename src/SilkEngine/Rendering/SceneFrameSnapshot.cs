@@ -43,7 +43,7 @@ public readonly struct SceneCameraSnapshot
 /// tint to draw with.</remarks>
 public readonly struct SceneMaterialSnapshot
 {
-    /// <summary>RGBA base color of the built-in default material.</summary>
+    /// <summary>sRGB display-space RGBA base color of the built-in default material.</summary>
     public static readonly Color DefaultBaseColor = new(0.85f, 0.85f, 0.95f, 1f);
 
     /// <summary>The built-in default material: invalid identities and <see cref="DefaultBaseColor"/>.</summary>
@@ -62,7 +62,7 @@ public readonly struct SceneMaterialSnapshot
     /// <summary>Identity of the main texture asset; invalid when untextured or for the built-in default material.</summary>
     public AssetGuid MainTexture { get; }
 
-    /// <summary>RGBA base color tint.</summary>
+    /// <summary>sRGB display-space RGBA base color tint.</summary>
     public Color BaseColor { get; }
 
     internal SceneMaterialSnapshot(

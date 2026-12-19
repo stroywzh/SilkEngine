@@ -168,7 +168,7 @@ public sealed class UnlitMeshProgram : IDisposable
     /// <param name="commands">Writable command buffer of the current frame.</param>
     /// <param name="mesh">Uploaded mesh; its stride must be 32 B.</param>
     /// <param name="world">Local-to-world matrix of this draw.</param>
-    /// <param name="tint">Fragment tint and alpha.</param>
+    /// <param name="tint">Linear-space fragment tint and alpha.</param>
     /// <exception cref="InvalidOperationException">No frame is open.</exception>
     public void RecordDraw(ICommandBuffer commands, IMeshBinding mesh, in Float4x4 world, Color tint)
     {
@@ -188,7 +188,7 @@ public sealed class UnlitMeshProgram : IDisposable
     /// <param name="commands">Writable command buffer of the current frame.</param>
     /// <param name="mesh">Uploaded mesh; its stride must be 32 B.</param>
     /// <param name="world">Local-to-world matrix of this draw.</param>
-    /// <param name="tint">Fragment tint and alpha.</param>
+    /// <param name="tint">Linear-space fragment tint and alpha.</param>
     /// <param name="pipelineState">Pipeline state of the material shader (built for <see cref="MaterialShaderLayout"/>).</param>
     /// <param name="texture">Texture bound at <see cref="TextureSlot"/>.</param>
     /// <exception cref="InvalidOperationException">No frame is open.</exception>

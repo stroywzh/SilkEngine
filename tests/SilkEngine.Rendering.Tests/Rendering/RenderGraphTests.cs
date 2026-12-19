@@ -141,4 +141,29 @@ public sealed class RenderGraphTests
         Assert.Throws<InvalidOperationException>(() =>
             graph.RegisterPass(new RenderPassId("app", "two"), 10));
     }
+
+    [Fact]
+    public void Dynamic_transient_render_target_requires_zero_size_and_rgba8()
+    {
+        var graph = new RenderGraphBuilder();
+        var key = new GraphResourceKey("app", "target");
+        graph.CreateTransient(
+            key,
+            new GraphResourceDescription(GraphResourceKind.RenderTarget, 0, 0, GraphPixelFormat.Rgba8)
+        );
+        graph.Compile();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            graph.CreateTransient(
+                new GraphResourceKey("app", "fixed"),
+                new GraphResourceDescription(GraphResourceKind.RenderTarget, 0, 64, GraphPixelFormat.Rgba8)
+            )
+        );
+        Assert.Throws<ArgumentException>(() =>
+            graph.CreateTransient(
+                new GraphResourceKey("app", "wrong-format"),
+                new GraphResourceDescription(GraphResourceKind.RenderTarget, 0, 0, GraphPixelFormat.Depth32)
+            )
+        );
+    }
 }

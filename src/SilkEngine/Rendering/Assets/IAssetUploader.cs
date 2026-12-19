@@ -17,7 +17,7 @@ internal enum AssetUploadResult : byte
 
 /// <summary>One upload attempt's view of the asset record and the device.</summary>
 /// <remarks>The payload is borrowed for the duration of the upload call only; uploaders must not retain or dispose
-/// it. The table consumes the payload once the call returns.</remarks>
+/// it. The payload lives with the asset record and is released when that record is removed.</remarks>
 internal readonly struct AssetUploadContext
 {
     private readonly AssetView _view;

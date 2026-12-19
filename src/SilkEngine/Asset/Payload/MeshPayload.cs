@@ -4,8 +4,8 @@ using SilkEngine.Rendering;
 namespace SilkEngine.Asset.Payload;
 
 /// <summary>Mesh CPU payload: interleaved vertex bytes followed by index bytes, rented from <see cref="PayloadPool"/>.</summary>
-/// <remarks>The buffer is valid only while the payload is alive; the payload is consumed once the upload finished
-/// and its bytes must not be retained afterwards.</remarks>
+/// <remarks>The buffer is valid only while the payload is alive; the payload lives with its asset record and is
+/// released when the record is removed. Uploaders must not retain the borrowed view.</remarks>
 internal sealed class MeshPayload : IAssetPayload
 {
     private readonly byte[] _buffer;

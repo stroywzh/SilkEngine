@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "source": "Test.scene",
+  "sourceHash": "sha256:6c63f0513d9e29e0545116c95415b5c77fada6dc7c66d12621d60927b0435fdf",
+  "guid": "2edef262d72542f59b70b25cd277426d",
+  "importer": "scene",
+  "importerVersion": 1,
+  "artifact": {
+    "hash": "sha256:00f676a9bb9b481bd23c0675961f07dd4d9e06e9b7392257b7334285c4b20c56",
+    "length": 197
+  },
+  "entityCount": 1,
+  "references": {}
+}

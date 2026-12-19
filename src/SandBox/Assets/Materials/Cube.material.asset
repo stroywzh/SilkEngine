@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "assetType": "material",
+  "source": "Cube.material",
+  "sourceHash": "sha256:fb80ae7aff8f9e27b43c94e0e663d396723edab268449c8bf0d1b7c5ba890aa1",
+  "guid": "f8d61d5f00c54de5b69ebc67bdd37cd8",
+  "importer": "material",
+  "importerVersion": 1,
+  "artifact": {
+    "hash": "sha256:34e408a71bef4fb3d64f38a1c6c197c1934ec4aa551d97b4efb4990c55c4a542",
+    "length": 125
+  },
+  "shaderPath": "Assets/Shaders/UnlitTextured.shader",
+  "shaderGuid": "e61423d261fa43a5a69f2d5c890472d8",
+  "mainTexturePath": "Assets/Image.png",
+  "mainTextureGuid": "0731f6e3e8c44aa28549abd5d18ae915"
+}

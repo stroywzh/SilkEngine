@@ -10,8 +10,14 @@ ulong frames = ParseFrames(args);
 SandBoxMode mode = ParseMode(args);
 Log.Info($"SandBox mode: {mode}");
 
-// The editor owns content import (scan, decode, table); the runtime only reads the table it wrote.
-AssetImportReport report = AssetEditor.Import();
+// Source sidecars persist identity; generated artifacts and the table stay in the build output.
+AssetImportReport report = AssetEditor.Import(
+    new AssetImportRequest
+    {
+        ProjectRoot = ResolveContentProjectRoot(),
+        LibraryRoot = Path.Combine(AppContext.BaseDirectory, "Library"),
+    }
+);
 Log.Info($"Asset import: {report}");
 
 using var app = EngineHost.Start(
@@ -95,6 +101,26 @@ static async Task LoadLegacyDemoContentAsync()
     {
         Log.Exception(error);
     }
+}
+
+static string ResolveContentProjectRoot()
+{
+    // Running from a checkout: use the source tree's Assets and committed sidecars.
+    for (
+        DirectoryInfo? directory = new(AppContext.BaseDirectory);
+        directory is not null;
+        directory = directory.Parent
+    )
+    {
+        if (
+            File.Exists(Path.Combine(directory.FullName, "SandBox.csproj"))
+            && Directory.Exists(Path.Combine(directory.FullName, "Assets"))
+        )
+            return directory.FullName;
+    }
+
+    // Published builds only carry the copied Assets folder.
+    return AppContext.BaseDirectory;
 }
 
 static ulong ParseFrames(string[] args)

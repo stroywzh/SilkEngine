@@ -19,16 +19,19 @@ public sealed class BuiltInPipeline : RenderPipelineBase
 {
     // Shared white texture for material shaders drawn without a resolvable main texture (untextured or not ready).
     private static readonly byte[] WhitePixel = [0xFF, 0xFF, 0xFF, 0xFF];
+    // Display-space color; converted to linear before clearing the linear scene target.
     private static readonly Color SceneClearColor = new(0.10f, 0.12f, 0.16f, 1f);
 
     private int _width;
     private int _height;
     private bool _fullViewport;
     private UnlitMeshProgram? _unlitMesh;
+    private SrgbPresentProgram? _presentProgram;
     private TextureHandle _whiteTexture;
     private bool _whiteTextureReady;
     private bool _reportedMissingCamera;
     private readonly RenderAssetBindingTable _bindings = BuiltInRenderAssets.CreateBindingTable();
+    private RenderGraphRenderTargetPool? _graphTargets;
     private readonly Action<RenderPipelineBuilder>? _configurePasses;
     private CompiledPassPlan? _passPlan;
 
@@ -58,12 +61,15 @@ public sealed class BuiltInPipeline : RenderPipelineBase
             ?? throw new InvalidOperationException($"{Name}: the backend has no device.");
 
         _unlitMesh = UnlitMeshProgram.Create(device);
+        _presentProgram = SrgbPresentProgram.Create(device);
         _whiteTexture = device.CreateTexture(1, 1, WhitePixel);
         _whiteTextureReady = true;
+        _graphTargets = new RenderGraphRenderTargetPool(device);
 
         var builder = new RenderPipelineBuilder();
         builder.AddPass(BuiltInPassIds.Clear, 100, new ClearPass(this));
         builder.AddPass(BuiltInPassIds.Opaque, 3000, new OpaquePass(this));
+        builder.AddPass(BuiltInPassIds.Present, 10000, new PresentPass(this));
         _configurePasses?.Invoke(builder);
         _passPlan = builder.Build();
     }
@@ -74,6 +80,10 @@ public sealed class BuiltInPipeline : RenderPipelineBase
             return;
 
         _bindings.Dispose(device);
+        _presentProgram?.Dispose();
+        _presentProgram = null;
+        _graphTargets?.Dispose();
+        _graphTargets = null;
 
         if (_unlitMesh is not null)
         {
@@ -104,27 +114,46 @@ public sealed class BuiltInPipeline : RenderPipelineBase
     {
         CompiledPassPlan plan = _passPlan
             ?? throw new InvalidOperationException($"{Name} has no compiled pass plan.");
+        if (_width <= 0 || _height <= 0)
+            return;
+        RenderGraphRenderTargetPool graphTargets =
+            _graphTargets
+            ?? throw new InvalidOperationException($"{Name} has no graph target pool.");
+        graphTargets.BeginFrame(plan, _width, _height);
         _bindings.Drain(Device);
-        plan.Record(in context, commands, _bindings);
+        plan.Record(in context, commands, _bindings, graphTargets);
     }
 
-    private void RecordClear(ICommandBuffer commands)
+    private void RecordClear(RenderPassContext context)
     {
+        ICommandBuffer commands = context.Commands;
         EnsureFullViewport(commands);
-        RecordSceneClear(commands);
+        RenderTargetHandle target = context.GetRenderTarget(BuiltInGraphResources.SceneTarget);
+        var clearColor = new ClearColorCommand(
+            target,
+            ColorSpaceConversion.SrgbToLinear(SceneClearColor)
+        );
+        commands.Record(in clearColor);
     }
 
-    private void RecordOpaque(ICommandBuffer commands, in FrameContext context)
+    private void RecordOpaque(RenderPassContext context)
     {
-        if (context.Scene is { } scene)
-            RecordScene(commands, in scene, in context);
+        FrameContext frame = context.Frame;
+        if (frame.Scene is { } scene)
+        {
+            RenderTargetHandle target = context.GetRenderTarget(
+                BuiltInGraphResources.SceneTarget
+            );
+            RecordScene(context.Commands, in scene, in frame, target);
+        }
     }
 
     // Scene path: the snapshot is the only source of camera and draw items; meshes without a live binding are skipped.
     private void RecordScene(
         ICommandBuffer commands,
         in SceneFrameSnapshot scene,
-        in FrameContext context
+        in FrameContext context,
+        RenderTargetHandle target
     )
     {
         if (_unlitMesh is null || _width <= 0 || _height <= 0)
@@ -165,10 +194,7 @@ public sealed class BuiltInPipeline : RenderPipelineBase
         try
         {
             // Start the 3D pass from the far plane.
-            var clearDepth = new ClearDepthCommand(
-                new RenderTargetHandle(BuiltInRenderTargets.Window),
-                1f
-            );
+            var clearDepth = new ClearDepthCommand(target, 1f);
             commands.Record(in clearDepth);
 
             for (int i = 0; i < _sceneDraws.Count; i++)
@@ -200,6 +226,7 @@ public sealed class BuiltInPipeline : RenderPipelineBase
     )
     {
         SceneMaterialSnapshot material = draw.Material;
+        Color tint = ColorSpaceConversion.SrgbToLinear(material.BaseColor);
         if (
             material.IsValid
             && Table.TryGetBinding<IShaderBinding>(material.Shader, out IShaderBinding shader)
@@ -219,14 +246,14 @@ public sealed class BuiltInPipeline : RenderPipelineBase
                 commands,
                 mesh,
                 draw.World,
-                material.BaseColor,
+                tint,
                 shader.PipelineState,
                 texture
             );
             return;
         }
 
-        program.RecordDraw(commands, mesh, draw.World, material.BaseColor);
+        program.RecordDraw(commands, mesh, draw.World, tint);
     }
 
     // Opaque items sorted by the packed render-item key. Scene draws resolve their material from the snapshot
@@ -261,29 +288,56 @@ public sealed class BuiltInPipeline : RenderPipelineBase
         _sceneDraws.Sort(static (left, right) => left.Item.CompareTo(right.Item));
     }
 
-    private static void RecordSceneClear(ICommandBuffer commands)
-    {
-        var clearColor = new ClearColorCommand(
-            new RenderTargetHandle(BuiltInRenderTargets.Window),
-            SceneClearColor
-        );
-        commands.Record(in clearColor);
-    }
-
     private sealed class ClearPass(BuiltInPipeline owner) : IRenderPass
     {
-        public void Configure(PassConfigurationBuilder builder) { }
-        public void Execute(RenderPassContext context) => owner.RecordClear(context.Commands);
+        public void Configure(PassConfigurationBuilder builder)
+        {
+            builder.CreateTransient(
+                BuiltInGraphResources.SceneTarget,
+                BuiltInGraphResources.SceneTargetDescription
+            );
+            builder.Write(BuiltInGraphResources.SceneTarget, GraphLoadAction.Clear);
+        }
+
+        public void Execute(RenderPassContext context) => owner.RecordClear(context);
     }
 
     private sealed class OpaquePass(BuiltInPipeline owner) : IRenderPass
     {
-        public void Configure(PassConfigurationBuilder builder) { }
-        public void Execute(RenderPassContext context)
-        {
-            FrameContext frame = context.Frame;
-            owner.RecordOpaque(context.Commands, in frame);
-        }
+        public void Configure(PassConfigurationBuilder builder) =>
+            builder.ReadWrite(
+                BuiltInGraphResources.SceneTarget,
+                BuiltInGraphResources.SceneTargetDescription,
+                GraphLoadAction.Load
+            );
+
+        public void Execute(RenderPassContext context) => owner.RecordOpaque(context);
+    }
+
+    private void RecordPresent(RenderPassContext context)
+    {
+        ICommandBuffer commands = context.Commands;
+        var bindTarget = new BindRenderTargetCommand(
+            new RenderTargetHandle(BuiltInRenderTargets.Window)
+        );
+        commands.Record(in bindTarget);
+        var viewport = new SetViewportCommand(0, 0, _width, _height);
+        commands.Record(in viewport);
+        SrgbPresentProgram program =
+            _presentProgram
+            ?? throw new InvalidOperationException($"{Name} has no present program.");
+        program.Record(commands, context.GetTexture(BuiltInGraphResources.SceneTarget));
+    }
+
+    private sealed class PresentPass(BuiltInPipeline owner) : IRenderPass
+    {
+        public void Configure(PassConfigurationBuilder builder) =>
+            builder.Read(
+                BuiltInGraphResources.SceneTarget,
+                BuiltInGraphResources.SceneTargetDescription
+            );
+
+        public void Execute(RenderPassContext context) => owner.RecordPresent(context);
     }
 
     private void EnsureFullViewport(ICommandBuffer commands)

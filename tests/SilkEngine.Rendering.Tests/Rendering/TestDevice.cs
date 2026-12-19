@@ -10,6 +10,14 @@ internal class TestDevice : IRenderDevice
 
     public virtual void WaitIdle() { }
 
+    public virtual RenderTargetHandle CreateRenderTarget(in RenderTargetDesc desc) =>
+        new(NextHandle());
+
+    public virtual void DestroyRenderTarget(RenderTargetHandle target) { }
+
+    public virtual TextureHandle GetRenderTargetColorTexture(RenderTargetHandle target) =>
+        new(NextHandle());
+
     public virtual void BindRenderTarget(RenderTargetHandle target) =>
         throw new NotSupportedException();
 
@@ -27,8 +35,7 @@ internal class TestDevice : IRenderDevice
 
     public virtual BufferHandle CreateBuffer(in BufferDesc desc) => new(NextHandle());
 
-    public virtual void UpdateBuffer(BufferHandle buffer, ReadOnlySpan<byte> data, int offsetBytes = 0) =>
-        throw new NotSupportedException();
+    public virtual void UpdateBuffer(BufferHandle buffer, ReadOnlySpan<byte> data, int offsetBytes = 0) { }
 
     public virtual void DestroyBuffer(BufferHandle buffer) { }
 

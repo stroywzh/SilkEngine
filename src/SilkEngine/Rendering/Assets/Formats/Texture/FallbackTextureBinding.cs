@@ -11,7 +11,5 @@ internal sealed class FallbackTextureBinding : ITextureBinding
 
     public int Height => 1;
 
-    public Type BindingType => typeof(FallbackTextureBinding);
-
     public void Destroy(IRenderDevice device) => device.DestroyTexture(Handle);
 }

@@ -7,6 +7,15 @@ public interface IRenderDevice : IDisposable
     void WaitIdle();
 
     // RenderTarget
+    /// <summary>Creates an offscreen render target owned by this device.</summary>
+    RenderTargetHandle CreateRenderTarget(in RenderTargetDesc desc);
+
+    /// <summary>Releases a render target and its attachments; unknown handles are ignored.</summary>
+    void DestroyRenderTarget(RenderTargetHandle target);
+
+    /// <summary>Gets a borrowed texture view of a render target's color attachment; the target owns it.</summary>
+    TextureHandle GetRenderTargetColorTexture(RenderTargetHandle target);
+
     void BindRenderTarget(RenderTargetHandle target);
 
     void UnbindRenderTarget();

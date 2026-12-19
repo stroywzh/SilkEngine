@@ -4,7 +4,7 @@ using SilkEngine.Asset.Payload;
 namespace SilkEngine.Rendering.Assets;
 
 /// <summary>Uploads a decoded RGBA32 texture; runs on the render thread.</summary>
-/// <remarks>The payload is borrowed for this call only; the binding table consumes it after the upload returns.</remarks>
+/// <remarks>The payload is borrowed for this call only; it is owned by the asset record.</remarks>
 internal sealed class TextureUploader : IAssetUploader
 {
     /// <inheritdoc />

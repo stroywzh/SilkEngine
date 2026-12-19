@@ -1,4 +1,5 @@
 
+using SilkEngine.Asset;
 using SilkEngine.Rendering.Assets;
 
 namespace SilkEngine.Rendering.BuiltIn;
@@ -26,6 +27,10 @@ public sealed class LegacyDemoPipeline : RenderPipelineBase
     private bool _triangleReady;
     private TexturedQuad.Resources _quad;
     private bool _quadReady;
+    private SrgbPresentProgram? _presentProgram;
+    private RenderTargetHandle _renderTarget;
+    private int _renderTargetWidth;
+    private int _renderTargetHeight;
     private ConstantArena? _constants;
     private readonly RenderAssetBindingTable _bindings = BuiltInRenderAssets.CreateBindingTable();
 
@@ -48,6 +53,7 @@ public sealed class LegacyDemoPipeline : RenderPipelineBase
 
         _constants = new ConstantArena(device);
         _quad = TexturedQuad.Create(device);
+        _presentProgram = SrgbPresentProgram.Create(device);
         _quadReady = true;
     }
 
@@ -57,6 +63,15 @@ public sealed class LegacyDemoPipeline : RenderPipelineBase
             return;
 
         _bindings.Dispose(device);
+        _presentProgram?.Dispose();
+        _presentProgram = null;
+        if (_renderTarget.Id != 0)
+        {
+            device.DestroyRenderTarget(_renderTarget);
+            _renderTarget = default;
+            _renderTargetWidth = 0;
+            _renderTargetHeight = 0;
+        }
 
         if (_constants is not null)
         {
@@ -91,7 +106,11 @@ public sealed class LegacyDemoPipeline : RenderPipelineBase
 
     protected override void RecordCommands(ICommandBuffer commands, FrameContext context)
     {
-        _bindings.Drain(Device);
+        if (_width <= 0 || _height <= 0)
+            return;
+        IRenderDevice device = Device;
+        EnsureRenderTarget(device);
+        _bindings.Drain(device);
 
         // One shared clock for every DEBUG consumer, advanced once per recorded frame.
         _elapsedSeconds = (_elapsedSeconds + Time.DeltaSeconds) % (EngineMath.PI * 2);
@@ -113,6 +132,52 @@ public sealed class LegacyDemoPipeline : RenderPipelineBase
 
         RecordDebugViewport(commands);
         RecordWhiteTriangle(commands);
+        RecordPresent(commands, device);
+    }
+
+    private void EnsureRenderTarget(IRenderDevice device)
+    {
+        if (
+            _renderTarget.Id != 0
+            && _renderTargetWidth == _width
+            && _renderTargetHeight == _height
+        )
+            return;
+
+        if (_renderTarget.Id != 0)
+        {
+            device.DestroyRenderTarget(_renderTarget);
+            _renderTarget = default;
+            _renderTargetWidth = 0;
+            _renderTargetHeight = 0;
+        }
+
+        _renderTarget = device.CreateRenderTarget(
+            new RenderTargetDesc(
+                _width,
+                _height,
+                TextureFormat.RGBA32,
+                TextureColorSpace.Linear,
+                HasDepth: true,
+                SampleCount: 1
+            )
+        );
+        _renderTargetWidth = _width;
+        _renderTargetHeight = _height;
+    }
+
+    private void RecordPresent(ICommandBuffer commands, IRenderDevice device)
+    {
+        var bindTarget = new BindRenderTargetCommand(
+            new RenderTargetHandle(BuiltInRenderTargets.Window)
+        );
+        commands.Record(in bindTarget);
+        var viewport = new SetViewportCommand(0, 0, _width, _height);
+        commands.Record(in viewport);
+        SrgbPresentProgram program =
+            _presentProgram
+            ?? throw new InvalidOperationException($"{Name} has no present program.");
+        program.Record(commands, device.GetRenderTargetColorTexture(_renderTarget));
     }
 
     private void RecordCarousel(ICommandBuffer commands)
@@ -207,17 +272,16 @@ public sealed class LegacyDemoPipeline : RenderPipelineBase
     private void RecordDebugClearColor(ICommandBuffer commands)
     {
         float t = (float)_elapsedSeconds;
-        var color = new Color(
-            0.5f + 0.5f * EngineMath.Sin(t),
-            0.5f + 0.5f * EngineMath.Sin(t + 2f),
-            0.5f + 0.5f * EngineMath.Sin(t + 4f),
-            1f
+        var color = ColorSpaceConversion.SrgbToLinear(
+            new Color(
+                0.5f + 0.5f * EngineMath.Sin(t),
+                0.5f + 0.5f * EngineMath.Sin(t + 2f),
+                0.5f + 0.5f * EngineMath.Sin(t + 4f),
+                1f
+            )
         );
 
-        var command = new ClearColorCommand(
-            new RenderTargetHandle(BuiltInRenderTargets.Window),
-            color
-        );
+        var command = new ClearColorCommand(_renderTarget, color);
         commands.Record(in command);
     }
 }

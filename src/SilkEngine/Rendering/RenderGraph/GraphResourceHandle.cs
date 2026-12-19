@@ -8,6 +8,9 @@ public enum GraphResourceKind : byte
 
     /// <summary>Depth render-target texture.</summary>
     DepthTexture,
+
+    /// <summary>Combined RGBA8 color and depth render target.</summary>
+    RenderTarget,
 }
 
 /// <summary>Pixel format of a logical graph resource.</summary>
@@ -47,6 +50,8 @@ public enum GraphLoadAction : byte
 }
 
 /// <summary>Describes a logical graph resource: kind, pixel size, format and sample count.</summary>
+/// <remarks>For a transient <see cref="GraphResourceKind.RenderTarget"/>, a zero width and height means
+/// "use the current drawable size".</remarks>
 public readonly record struct GraphResourceDescription(
     GraphResourceKind Kind,
     int Width,

@@ -17,9 +17,6 @@ public sealed class TextureBinding : ITextureBinding
     /// <summary>Source height in pixels.</summary>
     public int Height => Texture.Height;
 
-    /// <summary>Concrete binding type.</summary>
-    public Type BindingType => typeof(TextureBinding);
-
     /// <summary>Destroys the device texture; called on the render thread.</summary>
     public void Destroy(IRenderDevice device) => device.DestroyTexture(Handle);
 }

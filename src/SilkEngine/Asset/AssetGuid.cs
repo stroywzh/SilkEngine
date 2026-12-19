@@ -1,6 +1,6 @@
 namespace SilkEngine.Asset;
 
-/// <summary>Persistent asset identity: survives re-imports, setting changes and source file moves.</summary>
+/// <summary>Persistent asset identity stored in the source sidecar; survives re-imports and library rebuilds.</summary>
 public readonly record struct AssetGuid(Guid Value)
 {
     /// <summary>No identity.</summary>

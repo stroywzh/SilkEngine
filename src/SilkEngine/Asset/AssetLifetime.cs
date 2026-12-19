@@ -66,6 +66,19 @@ internal sealed class AssetLifetime
         }
     }
 
+    /// <summary>Takes one render pin; fails after removal or after the store retention was released.</summary>
+    internal bool TryAddRenderTicket()
+    {
+        lock (_gate)
+        {
+            if (_removed || _retention == 0)
+                return false;
+
+            _tickets++;
+            return true;
+        }
+    }
+
     /// <summary>Restores the store retention after a load revived a fully or partly released record.</summary>
     internal bool TryReviveRetention()
     {

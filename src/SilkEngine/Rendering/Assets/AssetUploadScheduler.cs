@@ -200,22 +200,9 @@ internal sealed class AssetUploadScheduler
             IRuntimeBinding binding;
             AssetUploadResult result;
             var context = new AssetUploadContext(view, device);
-            try
-            {
-                result = uploader.TryUpload(in context, out binding);
-            }
-            catch
-            {
-                // Device and contract failures fail the frame instead of turning into a silent fallback.
-                host.DropPin(guid);
-                RemovePendingAt(index);
-                throw;
-            }
-            finally
-            {
-                // The attempt is final (uploaded or failed): consume the one-shot payload.
-                view.Payload.Consume();
-            }
+            // A throwing uploader keeps its pending entry and render pin: the frame fails, and the
+            // same attempt is retried on the next frame without re-acquiring the record.
+            result = uploader.TryUpload(in context, out binding);
 
             if (result == AssetUploadResult.Uploaded && binding is not null)
             {

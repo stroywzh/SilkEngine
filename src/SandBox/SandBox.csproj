@@ -24,5 +24,6 @@
 
     <ItemGroup>
         <None Update="Assets\**\*" CopyToOutputDirectory="PreserveNewest" />
+        <None Update="Assets\**\*.asset" CopyToOutputDirectory="Always" />
     </ItemGroup>
 </Project>

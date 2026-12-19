@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 2,
+  "assetType": "texture",
+  "guid": "0731f6e3e8c44aa28549abd5d18ae915",
+  "importSettingsHash": "sha256:c7b154dd194ba5d13be83c627c8b9a8e8d7c837e4279a9ac3247edaece994e77",
+  "artifact": {
+    "hash": "sha256:db676afb20a9e83e0224aae10fee9662cf8a07d1d6466254925641099e2d0f6a",
+    "length": 6293408
+  },
+  "importer": "png",
+  "importerVersion": 2,
+  "width": 1672,
+  "height": 941,
+  "format": "RGBA32",
+  "colorSpace": "SRGB",
+  "mipCount": 1,
+  "importSettings": {
+    "srgb": true
+  },
+  "source": "Image.png",
+  "sourceHash": "sha256:e06ff4099cae733b9ff37f22aac0824dc231504862e3a630169768da35583259"
+}

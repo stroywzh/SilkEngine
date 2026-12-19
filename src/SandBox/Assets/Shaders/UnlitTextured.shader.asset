@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "assetType": "shader",
+  "source": "UnlitTextured.shader",
+  "sourceHash": "sha256:9cf58bdf484eaa02289ef85a8f2c37037e188961e72d097173e811f4807afe52",
+  "guid": "e61423d261fa43a5a69f2d5c890472d8",
+  "importer": "shader",
+  "importerVersion": 1,
+  "artifact": {
+    "hash": "sha256:1dac697c96c3facca84d617e4fcbf92bda26a38126b1b125808cffc4b529311d",
+    "length": 668
+  }
+}

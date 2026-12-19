@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "source": "Hierarchy.scene",
+  "sourceHash": "sha256:0e99217d0d21be2099ab8855a862a9d9799ba4c7d60c409000755e9192a80a85",
+  "guid": "88c9b2a82727483dab08ff4309865831",
+  "importer": "scene",
+  "importerVersion": 1,
+  "artifact": {
+    "hash": "sha256:23c324fe7f4f067dae7624f8de6b34a89894baad65fcba03357bb2977ec03f57",
+    "length": 1143
+  },
+  "entityCount": 5,
+  "references": {}
+}

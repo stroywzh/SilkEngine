@@ -8,4 +8,7 @@ public static class BuiltInPassIds
 
     /// <summary>Identity of the built-in opaque scene pass, registered at order index 3000 by default.</summary>
     public static readonly RenderPassId Opaque = new("silkengine.builtin", "opaque");
+
+    /// <summary>Identity of the built-in blit-to-window pass, registered at order index 10000 by default.</summary>
+    public static readonly RenderPassId Present = new("silkengine.builtin", "present");
 }

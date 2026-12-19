@@ -63,12 +63,23 @@ public sealed class RenderGraphBuilder
     {
         if (string.IsNullOrWhiteSpace(key.Owner) || string.IsNullOrWhiteSpace(key.Name))
             throw new ArgumentException("Graph resource key must have an owner and name.", nameof(key));
-        if (description.Width <= 0 || description.Height <= 0 || description.SampleCount <= 0)
+        bool dynamicRenderTarget =
+            imported is null
+            && description.Kind == GraphResourceKind.RenderTarget
+            && description.Width == 0
+            && description.Height == 0;
+        bool invalidExtent =
+            description.Width < 0
+            || description.Height < 0
+            || (description.Width == 0) != (description.Height == 0)
+            || (!dynamicRenderTarget && (description.Width <= 0 || description.Height <= 0));
+        if (invalidExtent || description.SampleCount <= 0)
             throw new ArgumentOutOfRangeException(nameof(description));
         bool formatMatchesKind = description.Kind switch
         {
             GraphResourceKind.ColorTexture => description.Format == GraphPixelFormat.Rgba8,
             GraphResourceKind.DepthTexture => description.Format == GraphPixelFormat.Depth32,
+            GraphResourceKind.RenderTarget => description.Format == GraphPixelFormat.Rgba8,
             _ => false,
         };
         if (!formatMatchesKind)

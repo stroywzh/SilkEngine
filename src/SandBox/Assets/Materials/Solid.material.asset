@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "assetType": "material",
+  "source": "Solid.material",
+  "sourceHash": "sha256:811b317a1f0053ac9a2ca843fb91c9d76d210690394253a76d4cb2b969b1605f",
+  "guid": "bc5b40b3eb194db1ac4476e32dc30b54",
+  "importer": "material",
+  "importerVersion": 1,
+  "artifact": {
+    "hash": "sha256:4bcf98a2a52e062a631cb9c3a9d359030a04544b37fb9675a440b23755d4bd85",
+    "length": 92
+  },
+  "shaderPath": "Assets/Shaders/UnlitTextured.shader",
+  "shaderGuid": "e61423d261fa43a5a69f2d5c890472d8",
+  "mainTexturePath": "",
+  "mainTextureGuid": ""
+}

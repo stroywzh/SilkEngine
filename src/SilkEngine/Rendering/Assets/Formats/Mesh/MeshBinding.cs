@@ -23,9 +23,6 @@ public sealed class MeshBinding : IMeshBinding
     /// <summary>Bytes per vertex.</summary>
     public int VertexStride => Mesh.VertexStride;
 
-    /// <summary>Concrete binding type.</summary>
-    public Type BindingType => typeof(MeshBinding);
-
     /// <summary>Destroys both device buffers; called on the render thread.</summary>
     /// <remarks>A failing destroy does not stop the other buffer from being released; the first failure is
     /// rethrown after both attempts.</remarks>

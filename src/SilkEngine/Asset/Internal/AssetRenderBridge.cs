@@ -38,12 +38,12 @@ internal sealed class AssetRenderBridge
         AssetSystemHost.Store.TryGet(guid, out view);
 
     /// <summary>Takes one render pin (caller ticket); the caller must dispose it to release the record.</summary>
-    internal bool TryAcquireHandle(
+    internal bool TryAcquirePin(
         AssetGuid guid,
         [MaybeNullWhen(false)] out AssetHandle<IAsset> handle
     )
     {
-        handle = AssetSystemHost.TryAcquireHandle<IAsset>(guid);
+        handle = AssetSystemHost.TryAcquireRenderPin<IAsset>(guid);
         return handle is not null;
     }
 

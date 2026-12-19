@@ -89,10 +89,29 @@ public sealed class PassExecutionTests
             Assert.Equal(0, backend.RecycleCount);
             Assert.Equal(2, backend.Submitted.Count);
             Assert.Equal(
-                new[] { (int)RenderCommandKind.SetViewport, (int)RenderCommandKind.ClearColor },
+                new[]
+                {
+                    (int)RenderCommandKind.SetViewport,
+                    (int)RenderCommandKind.ClearColor,
+                    (int)RenderCommandKind.BindRenderTarget,
+                    (int)RenderCommandKind.SetViewport,
+                    (int)RenderCommandKind.SetPipeline,
+                    (int)RenderCommandKind.BindVertexBuffer,
+                    (int)RenderCommandKind.BindTexture,
+                    (int)RenderCommandKind.Draw,
+                },
                 backend.Submitted[0].Commands);
             Assert.Equal(
-                new[] { (int)RenderCommandKind.ClearColor },
+                new[]
+                {
+                    (int)RenderCommandKind.ClearColor,
+                    (int)RenderCommandKind.BindRenderTarget,
+                    (int)RenderCommandKind.SetViewport,
+                    (int)RenderCommandKind.SetPipeline,
+                    (int)RenderCommandKind.BindVertexBuffer,
+                    (int)RenderCommandKind.BindTexture,
+                    (int)RenderCommandKind.Draw,
+                },
                 backend.Submitted[1].Commands);
         }
         finally
@@ -129,6 +148,12 @@ public sealed class PassExecutionTests
                     (int)RenderCommandKind.SetViewport,
                     (int)RenderCommandKind.ClearColor,
                     201,
+                    (int)RenderCommandKind.BindRenderTarget,
+                    (int)RenderCommandKind.SetViewport,
+                    (int)RenderCommandKind.SetPipeline,
+                    (int)RenderCommandKind.BindVertexBuffer,
+                    (int)RenderCommandKind.BindTexture,
+                    (int)RenderCommandKind.Draw,
                 },
                 Assert.Single(backend.Submitted).Commands);
         }
@@ -160,6 +185,12 @@ public sealed class PassExecutionTests
                     (int)RenderCommandKind.ClearColor,
                     202,
                     203,
+                    (int)RenderCommandKind.BindRenderTarget,
+                    (int)RenderCommandKind.SetViewport,
+                    (int)RenderCommandKind.SetPipeline,
+                    (int)RenderCommandKind.BindVertexBuffer,
+                    (int)RenderCommandKind.BindTexture,
+                    (int)RenderCommandKind.Draw,
                 },
                 Assert.Single(backend.Submitted).Commands);
         }
@@ -176,7 +207,7 @@ public sealed class PassExecutionTests
         var pipeline = new BuiltInPipeline(builder =>
         {
             builder.AddPass(new RenderPassId("probe", "first"), 50, new MarkerPass(201));
-            builder.MovePass(BuiltInPassIds.Clear, 5000);
+            builder.MovePass(BuiltInPassIds.Clear, 75);
         });
         pipeline.Initialize(backend);
         try
@@ -190,6 +221,12 @@ public sealed class PassExecutionTests
                     201,
                     (int)RenderCommandKind.SetViewport,
                     (int)RenderCommandKind.ClearColor,
+                    (int)RenderCommandKind.BindRenderTarget,
+                    (int)RenderCommandKind.SetViewport,
+                    (int)RenderCommandKind.SetPipeline,
+                    (int)RenderCommandKind.BindVertexBuffer,
+                    (int)RenderCommandKind.BindTexture,
+                    (int)RenderCommandKind.Draw,
                 },
                 Assert.Single(backend.Submitted).Commands);
         }
@@ -222,6 +259,12 @@ public sealed class PassExecutionTests
                     (int)RenderCommandKind.ClearColor,
                     202,
                     203,
+                    (int)RenderCommandKind.BindRenderTarget,
+                    (int)RenderCommandKind.SetViewport,
+                    (int)RenderCommandKind.SetPipeline,
+                    (int)RenderCommandKind.BindVertexBuffer,
+                    (int)RenderCommandKind.BindTexture,
+                    (int)RenderCommandKind.Draw,
                 },
                 Assert.Single(backend.Submitted).Commands);
         }

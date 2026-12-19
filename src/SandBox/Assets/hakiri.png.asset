@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 2,
+  "assetType": "texture",
+  "guid": "90ead94efb4548db96c285d91a5b668f",
+  "importSettingsHash": "sha256:c7b154dd194ba5d13be83c627c8b9a8e8d7c837e4279a9ac3247edaece994e77",
+  "artifact": {
+    "hash": "sha256:36c596bf6ab9ea41a8dcad11cc6bbdedf696c0f58f9758806037c41489276a71",
+    "length": 6291456
+  },
+  "importer": "png",
+  "importerVersion": 2,
+  "width": 1536,
+  "height": 1024,
+  "format": "RGBA32",
+  "colorSpace": "SRGB",
+  "mipCount": 1,
+  "importSettings": {
+    "srgb": true
+  },
+  "source": "hakiri.png",
+  "sourceHash": "sha256:902ef6c50373a4af18409aa32c54e29a1e16d899dc182a2059edc236cb199d74"
+}

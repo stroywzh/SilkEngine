@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "source": "Cube.obj",
+  "sourceHash": "sha256:84e544c5fa5c6110156add3de920d4441f73ab5c3163d751cd4c7069fc302c1e",
+  "guid": "aafced6aaa4a4ce89492e107d3909897",
+  "importer": "obj",
+  "importerVersion": 1,
+  "artifact": {
+    "hash": "sha256:fe03ff0d9ffa00e7cc6742ec780bba0ce54d65826db633361fe4d73501565fe1",
+    "length": 840
+  },
+  "vertexCount": 24,
+  "indexCount": 36,
+  "vertexStride": 32,
+  "indexFormat": "UInt16",
+  "vertexBytes": 768,
+  "indexBytes": 72
+}

@@ -37,8 +37,7 @@ internal sealed class AssetImportPipeline<TSidecar>
         string sourceName,
         string sourceHash,
         string sidecarPath,
-        TSidecar? existing,
-        string? sidecarWarning
+        TSidecar? existing
     )
     {
         _layout = layout;
@@ -48,7 +47,6 @@ internal sealed class AssetImportPipeline<TSidecar>
         SourceHash = sourceHash;
         SidecarFilePath = sidecarPath;
         Existing = existing;
-        SidecarWarning = sidecarWarning;
     }
 
     /// <summary>Absolute source path of this run.</summary>
@@ -63,11 +61,8 @@ internal sealed class AssetImportPipeline<TSidecar>
     /// <summary>Absolute sidecar path for this source.</summary>
     public string SidecarFilePath { get; }
 
-    /// <summary>Previous sidecar, or <c>null</c> when it is missing or unreadable.</summary>
+    /// <summary>Previous sidecar, or <c>null</c> when it is missing.</summary>
     public TSidecar? Existing { get; }
-
-    /// <summary>Warning describing a corrupt previous sidecar that was discarded; otherwise <c>null</c>.</summary>
-    public string? SidecarWarning { get; }
 
     /// <summary>Starts an import run for <paramref name="sourcePath"/> and reads its previous sidecar.</summary>
     /// <param name="sourcePath">Absolute or project-relative source path.</param>
@@ -98,7 +93,7 @@ internal sealed class AssetImportPipeline<TSidecar>
         string sourceHash = ContentHash.Sha256(fullSourcePath);
         string sidecarPath = SidecarPath.ForSource(fullSourcePath);
 
-        TSidecar? existing = ReadExisting(store, sidecarPath, out string? sidecarWarning);
+        TSidecar? existing = ReadExisting(store, sidecarPath);
         return new AssetImportPipeline<TSidecar>(
             layout,
             store,
@@ -106,8 +101,7 @@ internal sealed class AssetImportPipeline<TSidecar>
             sourceName,
             sourceHash,
             sidecarPath,
-            existing,
-            sidecarWarning
+            existing
         );
     }
 
@@ -192,19 +186,16 @@ internal sealed class AssetImportPipeline<TSidecar>
             SidecarFilePath,
             sidecar.AssetType,
             sidecar.ToString() ?? string.Empty,
-            Changed: true,
-            Warnings: SidecarWarning is null ? null : [SidecarWarning]
+            Changed: true
         );
     }
 
-    // A missing or corrupt sidecar both mean "reimport": that is the importer's policy, not reader tolerance.
+    // A missing sidecar means a new asset. An existing unreadable sidecar must never silently mint a new identity.
     private static TSidecar? ReadExisting(
         SidecarFileStore<TSidecar> store,
-        string sidecarPath,
-        out string? warning
+        string sidecarPath
     )
     {
-        warning = null;
         if (!File.Exists(sidecarPath))
             return null;
 
@@ -214,8 +205,11 @@ internal sealed class AssetImportPipeline<TSidecar>
         }
         catch (InvalidDataException error)
         {
-            warning = $"existing sidecar was unreadable and is rebuilt ({error.Message})";
-            return null;
+            throw new InvalidDataException(
+                $"Existing sidecar '{sidecarPath}' is unreadable; its asset identity will not be replaced automatically. "
+                    + $"Repair or remove it explicitly. {error.Message}",
+                error
+            );
         }
     }
 

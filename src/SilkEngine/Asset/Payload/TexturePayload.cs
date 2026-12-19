@@ -3,8 +3,8 @@ using SilkEngine.Asset.Abstractions;
 namespace SilkEngine.Asset.Payload;
 
 /// <summary>Texture CPU payload: RGBA32 pixels rented from <see cref="PayloadPool"/>.</summary>
-/// <remarks>The buffer is valid only while the payload is alive; the payload is consumed once the upload finished
-/// and its pixels must not be retained afterwards.</remarks>
+/// <remarks>The buffer is valid only while the payload is alive; the payload lives with its asset record and is
+/// released when the record is removed. Uploaders must not retain the borrowed view.</remarks>
 internal sealed class TexturePayload : IAssetPayload
 {
     private readonly byte[] _buffer;

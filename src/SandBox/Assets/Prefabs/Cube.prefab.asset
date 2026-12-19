@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "assetType": "prefab",
+  "source": "Cube.prefab",
+  "sourceHash": "sha256:3bdbeb71e0f2f93548df7ff67bf0536853c09c2c12377b4b2e1a0a1112f77fe3",
+  "guid": "df9ba44d68364ae6b166d936096dc5a0",
+  "importer": "prefab",
+  "importerVersion": 1,
+  "artifact": {
+    "hash": "sha256:a9ced875bd1bfff41f6a7e304a0758113492b2f0ad84eb68bc7a200cf1373f0e",
+    "length": 605
+  },
+  "entityCount": 2,
+  "rootLocalId": 0,
+  "references": {
+    "Assets/Cube.obj": "aafced6aaa4a4ce89492e107d3909897",
+    "Assets/Materials/Cube.material": "f8d61d5f00c54de5b69ebc67bdd37cd8"
+  }
+}

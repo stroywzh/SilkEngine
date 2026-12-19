@@ -13,17 +13,9 @@ namespace SilkEngine.Rendering.Assets;
 /// the metrics and, for textures, a shared 1x1 white fallback; a shader whose compilation fails stays unbound and
 /// its materials fall back to the built-in shader. Only device contract failures escape into the render loop and fail
 /// the frame.</remarks>
-public sealed class RenderAssetBindingTable : IRenderResourceTable
+internal sealed class RenderAssetBindingTable : IRenderResourceTable
 {
     private static readonly byte[] WhitePixel = [0xFF, 0xFF, 0xFF, 0xFF];
-
-    // Types the default composition must be able to upload; a missing uploader here is an assembly error.
-    private static readonly Type[] BuiltInRenderableTypes =
-    [
-        typeof(Texture),
-        typeof(Mesh),
-        typeof(Shader),
-    ];
 
     private readonly AssetRenderBridge _source;
     private readonly object _gate = new();
@@ -42,19 +34,11 @@ public sealed class RenderAssetBindingTable : IRenderResourceTable
     private int _dropped;
     private int _budgetDeferred;
 
-    /// <summary>Creates the render asset binding table over the asset bridge and the built-in uploaders.</summary>
-    /// <exception cref="InvalidOperationException">A built-in renderable type has no uploader.</exception>
-    /// TODO:这里之后也可以把这个Uploader解耦掉，这里现在是硬编码的
-    public RenderAssetBindingTable()
-        : this(
-            AssetRenderBridge.Instance,
-            new IAssetUploader[] { new TextureUploader(), new MeshUploader(), new ShaderUploader() }
-        )
-    {
-        ValidateBuiltInUploaders();
-    }
+    /// <summary>Creates a table over the shared asset bridge and an explicit uploader set.</summary>
+    internal RenderAssetBindingTable(IEnumerable<IAssetUploader> uploaders)
+        : this(AssetRenderBridge.Instance, uploaders) { }
 
-    /// <summary>Creates a table over an explicit bridge and uploader set; tests and custom compositions only.</summary>
+    /// <summary>Creates a table over an explicit bridge and uploader set.</summary>
     /// <exception cref="ArgumentException">Two uploaders register the same asset type.</exception>
     internal RenderAssetBindingTable(
         AssetRenderBridge source,
@@ -68,18 +52,6 @@ public sealed class RenderAssetBindingTable : IRenderResourceTable
         _store = new RenderBindingStore(_gate);
         _scheduler = new AssetUploadScheduler(_gate, uploaders);
         _uploadHost = new UploadHost(this);
-    }
-
-    // Startup-time assembly check: a missing built-in uploader fails here instead of warning per asset later.
-    private void ValidateBuiltInUploaders()
-    {
-        foreach (Type assetType in BuiltInRenderableTypes)
-        {
-            if (!_scheduler.HasUploader(assetType))
-                throw new InvalidOperationException(
-                    $"No uploader is registered for the built-in renderable type '{assetType.Name}'."
-                );
-        }
     }
 
     /// <inheritdoc />
@@ -116,7 +88,7 @@ public sealed class RenderAssetBindingTable : IRenderResourceTable
         // Order invariant: RetentionReleased → Removed → Ready. A retention release is applied before a revival
         // can re-announce the same identity, so one asset's binding is never retired after being adopted again.
         DrainRetentionReleased(device);
-        DrainRemoved();
+        DrainRemoved(device);
         AdoptReady(device);
         UploadPending(device);
     }
@@ -277,14 +249,28 @@ public sealed class RenderAssetBindingTable : IRenderResourceTable
         }
     }
 
-    private void DrainRemoved()
+    private void DrainRemoved(IRenderDevice device)
     {
         while (_source.TryTakeRemoved(out AssetGuid guid))
         {
             _scheduler.RemovePending(guid);
             _scheduler.ClearFailed(guid);
 
-            // A removed record no longer has a binding or a pin; any residue is bookkeeping only.
+            // A removed record takes any render-side residue with it; only a shared fallback can
+            // legitimately be unowned here.
+            if (
+                _store.TryRemoveByAsset(
+                    guid,
+                    out RenderHandle handle,
+                    out IRuntimeBinding binding,
+                    out bool owned
+                )
+            )
+            {
+                DestroyQuietly(device, binding, owned);
+                _removed.Enqueue(handle);
+            }
+
             DropPin(guid);
         }
     }
@@ -302,7 +288,7 @@ public sealed class RenderAssetBindingTable : IRenderResourceTable
             if (IsBound(guid) || _scheduler.IsPending(guid))
                 continue;
 
-            if (!_source.TryAcquireHandle(guid, out AssetHandle<IAsset>? pin))
+            if (!_source.TryAcquirePin(guid, out AssetHandle<IAsset>? pin))
             {
                 Interlocked.Increment(ref _dropped);
                 continue;

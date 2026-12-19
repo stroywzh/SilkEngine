@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "source": "Showcase.scene",
+  "sourceHash": "sha256:31977da6f9a423f0966f601cdda2ed00b921fe6841a19b9deb49d2b614e5baf2",
+  "guid": "0afea6b2a3d34aa7a57077a2d6cfd4c9",
+  "importer": "scene",
+  "importerVersion": 1,
+  "artifact": {
+    "hash": "sha256:77438a8d864382b646841b597a526f55484d8cd51d2a504570760f1e9827e1e8",
+    "length": 1201
+  },
+  "entityCount": 4,
+  "references": {
+    "Assets/Cube.obj": "aafced6aaa4a4ce89492e107d3909897",
+    "Assets/Materials/Cube.material": "f8d61d5f00c54de5b69ebc67bdd37cd8",
+    "Assets/Prefabs/Cube.prefab": "df9ba44d68364ae6b166d936096dc5a0"
+  }
+}

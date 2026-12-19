@@ -4,7 +4,7 @@ using SilkEngine.Asset.Payload;
 namespace SilkEngine.Rendering.Assets;
 
 /// <summary>Uploads interleaved mesh bytes into device vertex/index buffers; runs on the render thread.</summary>
-/// <remarks>The payload is borrowed for this call only; the binding table consumes it after the upload returns.
+/// <remarks>The payload is borrowed for this call only; it is owned by the asset record.
 /// A failed attempt destroys every buffer it already created, so no device resource leaks.</remarks>
 internal sealed class MeshUploader : IAssetUploader
 {

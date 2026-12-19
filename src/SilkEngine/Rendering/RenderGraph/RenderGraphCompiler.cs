@@ -48,6 +48,10 @@ internal static class RenderGraphCompiler
         Dictionary<GraphResourceKey, RenderHandle> imported = resources
             .Where(static resource => resource.ImportedHandle.HasValue)
             .ToDictionary(static resource => resource.Key, static resource => resource.ImportedHandle!.Value);
-        return new RenderGraphPlan(graphId, order, imports, transients, indexes, imported);
+        Dictionary<GraphResourceKey, GraphResourceDescription> descriptions = resources.ToDictionary(
+            static resource => resource.Key,
+            static resource => resource.Description
+        );
+        return new RenderGraphPlan(graphId, order, imports, transients, indexes, imported, descriptions);
     }
 }

@@ -19,5 +19,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\SilkEngine\SilkEngine.csproj" />
     <ProjectReference Include="..\..\src\SilkEngine.Rendering\SilkEngine.Rendering.csproj" />
+    <ProjectReference Include="..\..\src\SilkEngine.Editor\SilkEngine.Editor.csproj" />
   </ItemGroup>
 </Project>

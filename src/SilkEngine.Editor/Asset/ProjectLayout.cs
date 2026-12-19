@@ -7,13 +7,11 @@ namespace SilkEngine.Editor.Asset;
 /// <summary>Project folders for the asset editor: the project root, its assets folder and the asset library.</summary>
 internal sealed class ProjectLayout
 {
-    private ProjectLayout(string projectRoot)
+    private ProjectLayout(string projectRoot, string libraryRoot)
     {
         ProjectRoot = projectRoot;
         AssetsRoot = Path.Combine(projectRoot, AssetConstants.AssetsFolderName);
-        Library = AssetLibraryLayout.Create(
-            Path.Combine(projectRoot, AssetConstants.LibraryFolderName)
-        );
+        Library = AssetLibraryLayout.Create(libraryRoot);
     }
 
     /// <summary>Absolute project root.</summary>
@@ -25,11 +23,18 @@ internal sealed class ProjectLayout
     /// <summary>Asset library the runtime loads from.</summary>
     public AssetLibraryLayout Library { get; }
 
-    /// <summary>Creates the layout for <paramref name="projectRoot"/>; the root is made absolute.</summary>
-    public static ProjectLayout Create(string projectRoot)
+    /// <summary>Creates the layout; both roots are made absolute.</summary>
+    public static ProjectLayout Create(string projectRoot, string? libraryRoot = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectRoot);
-        return new ProjectLayout(Path.GetFullPath(projectRoot));
+        string fullProjectRoot = Path.GetFullPath(projectRoot);
+        return new ProjectLayout(
+            fullProjectRoot,
+            Path.GetFullPath(
+                libraryRoot
+                    ?? Path.Combine(fullProjectRoot, AssetConstants.LibraryFolderName)
+            )
+        );
     }
 
     /// <summary>Tool convenience: derives the layout from a source below its <c>Assets/</c> folder.</summary>

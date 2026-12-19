@@ -8,7 +8,7 @@ public sealed class MaterialData
     /// <summary>Identity of the shader asset this material uses.</summary>
     public string Shader { get; init; } = string.Empty;
 
-    /// <summary>RGBA base color tint, four finite components (usually in [0, 1]).</summary>
+    /// <summary>RGBA base color tint authored in sRGB display space, four finite components.</summary>
     public float[] BaseColor { get; init; } = [1f, 1f, 1f, 1f];
 
     /// <summary>Identity of the optional main texture; empty means the material is untextured.</summary>

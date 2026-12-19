@@ -17,16 +17,30 @@ public sealed class CompiledPassPlan
         _graphPlan = graphPlan;
     }
 
+    internal RenderGraphPlan GraphPlan => _graphPlan;
+
     /// <summary>Records one frame: clears frame parameters, executes passes in order, and invalidates graph handles when done.</summary>
-    public void Record(in FrameContext frame, ICommandBuffer commands, IRenderResourceTable assetBindings)
+    public void Record(
+        in FrameContext frame,
+        ICommandBuffer commands,
+        IRenderResourceTable assetBindings,
+        IRenderGraphResourceResolver? resourceResolver = null
+    )
     {
         ArgumentNullException.ThrowIfNull(commands);
         ArgumentNullException.ThrowIfNull(assetBindings);
         _parameters.ResetFrame();
-        using RenderGraphFrameScope graphResources = _graphPlan.BeginFrame(frame.FrameIndex);
+        using RenderGraphFrameScope frameScope = _graphPlan.BeginFrame(frame.FrameIndex);
         try
         {
-            var context = new RenderPassContext(frame, commands, _parameters, graphResources, assetBindings);
+            var context = new RenderPassContext(
+                frame,
+                commands,
+                _parameters,
+                frameScope,
+                assetBindings,
+                resourceResolver
+            );
             foreach (PassEntry<IRenderPass> entry in _passes)
                 entry.Value.Execute(context);
         }

@@ -30,7 +30,7 @@ public static class AssetEditor
         var stopwatch = Stopwatch.StartNew();
         AssetImporterRegistry.RegisterDefaults();
 
-        ProjectLayout layout = ProjectLayout.Create(request.ProjectRoot);
+        ProjectLayout layout = ProjectLayout.Create(request.ProjectRoot, request.LibraryRoot);
         var failures = new List<AssetImportFailure>();
 
         if (!Directory.Exists(layout.AssetsRoot))

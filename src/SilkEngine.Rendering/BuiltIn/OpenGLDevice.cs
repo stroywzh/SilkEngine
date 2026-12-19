@@ -48,12 +48,23 @@ internal sealed unsafe class OpenGLDevice : IRenderDevice, IRenderSurface
     /// <summary>Allocation record of one buffer: what it is used for and how large it is.</summary>
     private readonly record struct BufferRecord(BufferUsage Usage, int SizeBytes);
 
+    private readonly record struct RenderTargetRecord(
+        uint Framebuffer,
+        uint ColorTexture,
+        uint DepthRenderbuffer,
+        int Width,
+        int Height
+    );
+
     private readonly GL _gl;
     private readonly Dictionary<uint, BufferRecord> _buffers = new();
+    private readonly Dictionary<uint, RenderTargetRecord> _renderTargets = new();
+    private readonly HashSet<uint> _targetTextures = new();
     private readonly HashSet<uint> _textures = new();
     private readonly HashSet<uint> _shaders = new();
     private readonly Dictionary<uint, PipelineStateDesc> _pipelines = new();
     private uint _nextPipelineId = 1;
+    private uint _nextRenderTargetId = 1;
 
     private readonly int _uniformBufferOffsetAlignment;
 
@@ -88,8 +99,172 @@ internal sealed unsafe class OpenGLDevice : IRenderDevice, IRenderSurface
 
     // ───────────────────────── state / render target ─────────────────────────
 
-    public void BindRenderTarget(RenderTargetHandle target) =>
-        _gl.BindFramebuffer(FramebufferTarget.Framebuffer, target.Id);
+    public RenderTargetHandle CreateRenderTarget(in RenderTargetDesc desc)
+    {
+        if (desc.Width <= 0)
+            throw new ArgumentOutOfRangeException(nameof(desc), desc.Width, "Width must be positive.");
+        if (desc.Height <= 0)
+            throw new ArgumentOutOfRangeException(nameof(desc), desc.Height, "Height must be positive.");
+        if (desc.ColorFormat != TextureFormat.RGBA32)
+            throw new NotSupportedException($"Render target format {desc.ColorFormat} is not supported.");
+        if (desc.SampleCount != 1)
+            throw new NotSupportedException(
+                $"Render target sample count {desc.SampleCount} is not supported."
+            );
+
+        int colorFormat =
+            desc.ColorSpace == TextureColorSpace.SRGB
+                ? (int)InternalFormat.Srgb8Alpha8
+                : desc.ColorSpace == TextureColorSpace.Linear
+                    ? (int)InternalFormat.Rgba8
+                    : throw new ArgumentOutOfRangeException(
+                        nameof(desc),
+                        desc.ColorSpace,
+                        "Unsupported render target color space."
+                    );
+
+        uint framebuffer = 0;
+        uint colorTexture = 0;
+        uint depthRenderbuffer = 0;
+        try
+        {
+            framebuffer = _gl.GenFramebuffer();
+            if (framebuffer == 0)
+                throw new RenderDeviceException("glGenFramebuffers failed (id=0).");
+
+            colorTexture = _gl.GenTexture();
+            if (colorTexture == 0)
+                throw new RenderDeviceException("glGenTextures failed (id=0).");
+
+            _gl.BindTexture(TextureTarget.Texture2D, colorTexture);
+            _gl.TexImage2D(
+                TextureTarget.Texture2D,
+                0,
+                colorFormat,
+                (uint)desc.Width,
+                (uint)desc.Height,
+                0,
+                PixelFormat.Rgba,
+                PixelType.UnsignedByte,
+                (void*)0
+            );
+            _gl.TexParameter(
+                TextureTarget.Texture2D,
+                TextureParameterName.TextureMinFilter,
+                (int)GLEnum.Linear
+            );
+            _gl.TexParameter(
+                TextureTarget.Texture2D,
+                TextureParameterName.TextureMagFilter,
+                (int)GLEnum.Linear
+            );
+            _gl.TexParameter(
+                TextureTarget.Texture2D,
+                TextureParameterName.TextureWrapS,
+                (int)GLEnum.ClampToEdge
+            );
+            _gl.TexParameter(
+                TextureTarget.Texture2D,
+                TextureParameterName.TextureWrapT,
+                (int)GLEnum.ClampToEdge
+            );
+
+            _gl.BindFramebuffer(FramebufferTarget.Framebuffer, framebuffer);
+            _gl.FramebufferTexture2D(
+                FramebufferTarget.Framebuffer,
+                FramebufferAttachment.ColorAttachment0,
+                TextureTarget.Texture2D,
+                colorTexture,
+                0
+            );
+
+            if (desc.HasDepth)
+            {
+                depthRenderbuffer = _gl.GenRenderbuffer();
+                if (depthRenderbuffer == 0)
+                    throw new RenderDeviceException("glGenRenderbuffers failed (id=0).");
+
+                _gl.BindRenderbuffer(RenderbufferTarget.Renderbuffer, depthRenderbuffer);
+                _gl.RenderbufferStorage(
+                    RenderbufferTarget.Renderbuffer,
+                    InternalFormat.DepthComponent24,
+                    (uint)desc.Width,
+                    (uint)desc.Height
+                );
+                _gl.FramebufferRenderbuffer(
+                    FramebufferTarget.Framebuffer,
+                    FramebufferAttachment.DepthAttachment,
+                    RenderbufferTarget.Renderbuffer,
+                    depthRenderbuffer
+                );
+            }
+
+            GLEnum status = _gl.CheckFramebufferStatus(FramebufferTarget.Framebuffer);
+            if (status != GLEnum.FramebufferComplete)
+                throw new RenderDeviceException(
+                    $"Render target framebuffer is incomplete: {status}."
+                );
+
+            uint id = _nextRenderTargetId++;
+            _renderTargets.Add(
+                id,
+                new RenderTargetRecord(
+                    framebuffer,
+                    colorTexture,
+                    depthRenderbuffer,
+                    desc.Width,
+                    desc.Height
+                )
+            );
+            _targetTextures.Add(colorTexture);
+            _gl.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
+            return new RenderTargetHandle(id);
+        }
+        catch
+        {
+            if (framebuffer != 0)
+                _gl.DeleteFramebuffer(framebuffer);
+            if (colorTexture != 0)
+                _gl.DeleteTexture(colorTexture);
+            if (depthRenderbuffer != 0)
+                _gl.DeleteRenderbuffer(depthRenderbuffer);
+            _gl.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
+            throw;
+        }
+    }
+
+    public void DestroyRenderTarget(RenderTargetHandle target)
+    {
+        if (!_renderTargets.Remove(target.Id, out RenderTargetRecord record))
+            return;
+
+        _targetTextures.Remove(record.ColorTexture);
+        _gl.DeleteFramebuffer(record.Framebuffer);
+        _gl.DeleteTexture(record.ColorTexture);
+        if (record.DepthRenderbuffer != 0)
+            _gl.DeleteRenderbuffer(record.DepthRenderbuffer);
+    }
+
+    public TextureHandle GetRenderTargetColorTexture(RenderTargetHandle target)
+    {
+        if (!_renderTargets.TryGetValue(target.Id, out RenderTargetRecord record))
+            throw new ArgumentException("Unknown render target handle.", nameof(target));
+
+        return new TextureHandle(record.ColorTexture);
+    }
+
+    public void BindRenderTarget(RenderTargetHandle target)
+    {
+        uint framebuffer;
+        if (target.Id == 0)
+            framebuffer = 0;
+        else if (_renderTargets.TryGetValue(target.Id, out RenderTargetRecord record))
+            framebuffer = record.Framebuffer;
+        else
+            throw new ArgumentException("Unknown render target handle.", nameof(target));
+
+        _gl.BindFramebuffer(FramebufferTarget.Framebuffer, framebuffer);
+    }
 
     public void UnbindRenderTarget() => _gl.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
 
@@ -314,7 +489,15 @@ internal sealed unsafe class OpenGLDevice : IRenderDevice, IRenderSurface
         _indexFormat = format;
     }
 
-    public TextureHandle CreateTexture(int width, int height, ReadOnlySpan<byte> rgbaPixels)
+    public TextureHandle CreateTexture(int width, int height, ReadOnlySpan<byte> rgbaPixels) =>
+        CreateTexture(width, height, rgbaPixels, TextureColorSpace.Linear);
+
+    private TextureHandle CreateTexture(
+        int width,
+        int height,
+        ReadOnlySpan<byte> rgbaPixels,
+        TextureColorSpace colorSpace
+    )
     {
         if (width <= 0)
         {
@@ -342,13 +525,24 @@ internal sealed unsafe class OpenGLDevice : IRenderDevice, IRenderSurface
 
         try
         {
+            int internalFormat = colorSpace switch
+            {
+                TextureColorSpace.SRGB => (int)InternalFormat.Srgb8Alpha8,
+                TextureColorSpace.Linear => (int)InternalFormat.Rgba8,
+                _ => throw new ArgumentOutOfRangeException(
+                    nameof(colorSpace),
+                    colorSpace,
+                    "Unsupported texture color space."
+                ),
+            };
+
             _gl.BindTexture(TextureTarget.Texture2D, id);
             fixed (byte* pointer = rgbaPixels)
             {
                 _gl.TexImage2D(
                     TextureTarget.Texture2D,
                     0,
-                    (int)InternalFormat.Rgba8,
+                    internalFormat,
                     (uint)width,
                     (uint)height,
                     0,
@@ -395,8 +589,8 @@ internal sealed unsafe class OpenGLDevice : IRenderDevice, IRenderSurface
         }
     }
 
-    /// <summary>Creates a texture from a descriptor; only <see cref="TextureFormat.RGBA32"/> is implemented.</summary>
-    /// <exception cref="NotSupportedException">The descriptor's format is not RGBA32.</exception>
+    /// <summary>Creates a texture from a descriptor; only RGBA32 single-mip textures are implemented.</summary>
+    /// <exception cref="NotSupportedException">The descriptor's format or mip count is not implemented.</exception>
     public TextureHandle CreateTexture(in TextureDesc desc)
     {
         if (desc.Format != TextureFormat.RGBA32)
@@ -406,13 +600,20 @@ internal sealed unsafe class OpenGLDevice : IRenderDevice, IRenderSurface
             );
         }
 
-        return CreateTexture(desc.Width, desc.Height, desc.Data.Span);
+        if (desc.MipCount != 1)
+        {
+            throw new NotSupportedException(
+                $"Texture mip count {desc.MipCount} is not implemented by the built-in OpenGL device."
+            );
+        }
+
+        return CreateTexture(desc.Width, desc.Height, desc.Data.Span, desc.ColorSpace);
     }
 
     public void BindTexture(uint slot, TextureHandle texture)
     {
         // Unknown handles are rejected like buffer/shader/pipeline handles are.
-        if (!_textures.Contains(texture.Id))
+        if (!_textures.Contains(texture.Id) && !_targetTextures.Contains(texture.Id))
         {
             throw new ArgumentException("Unknown texture handle.", nameof(texture));
         }
@@ -748,6 +949,16 @@ internal sealed unsafe class OpenGLDevice : IRenderDevice, IRenderSurface
     private void DisposeGlObjects()
     {
         _pipelines.Clear();
+
+        foreach (RenderTargetRecord target in _renderTargets.Values)
+        {
+            _gl.DeleteFramebuffer(target.Framebuffer);
+            _gl.DeleteTexture(target.ColorTexture);
+            if (target.DepthRenderbuffer != 0)
+                _gl.DeleteRenderbuffer(target.DepthRenderbuffer);
+        }
+        _renderTargets.Clear();
+        _targetTextures.Clear();
 
         foreach (var program in _shaders)
         {

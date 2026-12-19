@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "source": "IntentionalFailure.scene",
+  "sourceHash": "sha256:31e1ec808807663393156d7f0bb20c005cfb430080e746e0e8ba75a21ae8ffed",
+  "guid": "0d65d728d41145f0b630d66979104d8b",
+  "importer": "scene",
+  "importerVersion": 1,
+  "artifact": {
+    "hash": "sha256:8f23c84bfce09c1072d3315719520e1ce0e9ae37cfdda2532c352d693b7dfd2b",
+    "length": 513
+  },
+  "entityCount": 2,
+  "references": {}
+}

@@ -15,6 +15,7 @@ public enum RenderCommandKind : byte
     EndRenderPass = 21,
     NextSubpass = 22,
     SetRenderTargets = 23, // for APIs without a RenderPass style
+    BindRenderTarget = 24,
 
     // Viewport and scissor
     SetViewport = 30,
@@ -46,7 +47,6 @@ public enum RenderCommandKind : byte
     ClearColor = 74,
     ClearDepthStencil = 75,
     ClearUnorderedAccessView = 76,
-
     // Synchronization and barriers
     ResourceBarrier = 80,
     UAVBarrier = 81,
