@@ -60,7 +60,13 @@ nunit-*.xml
 .worktree/
 docs/
 # 测试文件夹，内容懒得放上git了
-tests/
+!tests/
+tests/*
+!tests/SilkEngine.Rendering.Tests/
+!tests/SilkEngine.Rendering.Tests/**
+tests/SilkEngine.Rendering.Tests/**/[Bb]in/
+tests/SilkEngine.Rendering.Tests/**/[Oo]bj/
+tests/SilkEngine.Rendering.Tests/**/[Tt]est[Rr]esult*/
 
 # auto gen
 *.g.cs

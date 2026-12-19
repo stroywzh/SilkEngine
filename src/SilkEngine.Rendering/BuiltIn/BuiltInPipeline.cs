@@ -28,6 +28,8 @@ public sealed class BuiltInPipeline : RenderPipelineBase
     private TextureHandle _whiteTexture;
     private bool _whiteTextureReady;
     private bool _reportedMissingCamera;
+    private readonly Action<RenderPipelineBuilder>? _configurePasses;
+    private CompiledPassPlan? _passPlan;
 
     // Reused every frame so collecting and sorting do not allocate.
     private readonly List<SceneDrawEntry> _sceneDraws = new();
@@ -40,6 +42,10 @@ public sealed class BuiltInPipeline : RenderPipelineBase
     }
 
     public override string Name => "Built-In Pipeline";
+
+    /// <summary>Creates the built-in pipeline; <paramref name="configurePasses"/> runs once during initialization after the default passes are registered and may add passes, replace or move registered passes, or remove optional passes. The default passes are required and cannot be removed.</summary>
+    public BuiltInPipeline(Action<RenderPipelineBuilder>? configurePasses = null) =>
+        _configurePasses = configurePasses;
 
     // Resources are resolved through the table; the pipeline holds no asset objects.
     private IRenderResourceTable Table => BindingTable;
@@ -56,6 +62,12 @@ public sealed class BuiltInPipeline : RenderPipelineBase
             _whiteTexture = device.CreateTexture(1, 1, WhitePixel);
             _whiteTextureReady = true;
         }
+
+        var builder = new RenderPipelineBuilder();
+        builder.AddPass(BuiltInPassIds.Clear, 100, new ClearPass(this));
+        builder.AddPass(BuiltInPassIds.Opaque, 3000, new OpaquePass(this));
+        _configurePasses?.Invoke(builder);
+        _passPlan = builder.Build();
     }
 
     protected override void OnDisposeCore()
@@ -90,12 +102,21 @@ public sealed class BuiltInPipeline : RenderPipelineBase
 
     protected override void RecordCommands(ICommandBuffer commands, FrameContext context)
     {
-        EnsureFullViewport(commands);
+        CompiledPassPlan plan = _passPlan
+            ?? throw new InvalidOperationException($"{Name} has no compiled pass plan.");
+        plan.Record(in context, commands, BindingTable);
+    }
 
+    private void RecordClear(ICommandBuffer commands)
+    {
+        EnsureFullViewport(commands);
+        RecordSceneClear(commands);
+    }
+
+    private void RecordOpaque(ICommandBuffer commands, in FrameContext context)
+    {
         if (context.Scene is { } scene)
             RecordScene(commands, in scene, in context);
-        else
-            RecordSceneClear(commands);
     }
 
     // Scene path: the snapshot is the only source of camera and draw items; meshes without a live binding are skipped.
@@ -105,8 +126,6 @@ public sealed class BuiltInPipeline : RenderPipelineBase
         in FrameContext context
     )
     {
-        RecordSceneClear(commands);
-
         if (_unlitMesh is null || _width <= 0 || _height <= 0)
             return;
 
@@ -244,6 +263,22 @@ public sealed class BuiltInPipeline : RenderPipelineBase
             SceneClearColor
         );
         commands.Record(in clearColor);
+    }
+
+    private sealed class ClearPass(BuiltInPipeline owner) : IRenderPass
+    {
+        public void Configure(PassConfigurationBuilder builder) { }
+        public void Execute(RenderPassContext context) => owner.RecordClear(context.Commands);
+    }
+
+    private sealed class OpaquePass(BuiltInPipeline owner) : IRenderPass
+    {
+        public void Configure(PassConfigurationBuilder builder) { }
+        public void Execute(RenderPassContext context)
+        {
+            FrameContext frame = context.Frame;
+            owner.RecordOpaque(context.Commands, in frame);
+        }
     }
 
     private void EnsureFullViewport(ICommandBuffer commands)
