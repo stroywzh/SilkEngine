@@ -1,5 +1,6 @@
 using SilkEngine.Asset;
-
+//TODO :给这个东西抽一个基类，实在不行直接统一成SceneSnapshot，里面按照ICamera，IRenderableObject来拆分。
+// ICamera是Rendering暴露的Camera功能接口，IRenderableObject用于自场景中上传Material，Position，RenderMode(overlay或者其他)，Mesh?，TextureDesc等之后都通过这个传进来。
 
 namespace SilkEngine.Rendering;
 
