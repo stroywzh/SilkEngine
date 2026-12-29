@@ -1,4 +1,5 @@
 using SilkEngine.Asset;
+using SilkEngine.Asset.Abstractions;
 
 namespace SilkEngine.Rendering.Assets;
 
@@ -14,7 +15,7 @@ internal sealed class RenderBindingStore
     private readonly object _gate;
     private readonly List<BindingSlot> _slots = new();
     private readonly List<int> _freeSlots = new();
-    private readonly Dictionary<AssetGuid, RenderHandle> _handles = new();
+    private readonly Dictionary<AssetHandle, RenderHandle> _handles = new();
     private int _boundCount;
 
     internal RenderBindingStore(object gate)
@@ -57,11 +58,11 @@ internal sealed class RenderBindingStore
         return false;
     }
 
-    /// <summary>Gets the live binding for <paramref name="assetId"/>.</summary>
-    internal bool TryGetBinding<T>(AssetGuid assetId, out T binding)
+    /// <summary>Gets the live binding for <paramref name="assetHandle"/>.</summary>
+    internal bool TryGetBinding<T>(AssetHandle assetHandle, out T binding)
         where T : class, IRuntimeBinding
     {
-        if (!assetId.IsValid)
+        if (assetHandle is null || !assetHandle.IsValid)
         {
             binding = null!;
             return false;
@@ -70,7 +71,7 @@ internal sealed class RenderBindingStore
         lock (_gate)
         {
             if (
-                _handles.TryGetValue(assetId, out RenderHandle handle)
+                _handles.TryGetValue(assetHandle, out RenderHandle handle)
                 && TryGetSlot(handle, out BindingSlot slot)
                 && slot.Binding is T typed
             )
@@ -106,15 +107,15 @@ internal sealed class RenderBindingStore
         return collected;
     }
 
-    /// <summary>True when <paramref name="assetId"/> currently has a bound handle.</summary>
-    internal bool IsBound(AssetGuid assetId)
+    /// <summary>True when <paramref name="assetHandle"/> currently has a bound handle.</summary>
+    internal bool IsBound(AssetHandle assetHandle)
     {
         lock (_gate)
-            return _handles.ContainsKey(assetId);
+            return _handles.ContainsKey(assetHandle);
     }
 
-    /// <summary>Allocates a slot (or reuses a free one) and publishes the handle for <paramref name="assetId"/>.</summary>
-    internal RenderHandle Add(AssetGuid assetId, IRuntimeBinding binding, bool owned)
+    /// <summary>Allocates a slot (or reuses a free one) and publishes the handle for <paramref name="assetHandle"/>.</summary>
+    internal RenderHandle Add(AssetHandle assetHandle, IRuntimeBinding binding, bool owned)
     {
         ArgumentNullException.ThrowIfNull(binding);
 
@@ -136,18 +137,18 @@ internal sealed class RenderBindingStore
             slot.Generation = NextGeneration(slot.Generation);
             slot.Binding = binding;
             slot.Owned = owned;
-            slot.Asset = assetId;
+            slot.Asset = assetHandle;
 
             var handle = new RenderHandle((uint)index, slot.Generation);
-            _handles[assetId] = handle;
+            _handles[assetHandle] = handle;
             _boundCount++;
             return handle;
         }
     }
 
-    /// <summary>Retires the handle mapped to <paramref name="assetId"/>.</summary>
+    /// <summary>Retires the handle mapped to <paramref name="assetHandle"/>.</summary>
     internal bool TryRemoveByAsset(
-        AssetGuid assetId,
+        AssetHandle assetHandle,
         out RenderHandle handle,
         out IRuntimeBinding binding,
         out bool owned
@@ -155,7 +156,7 @@ internal sealed class RenderBindingStore
     {
         lock (_gate)
         {
-            if (!_handles.Remove(assetId, out handle) || !TryGetSlot(handle, out BindingSlot slot))
+            if (!_handles.Remove(assetHandle, out handle) || !TryGetSlot(handle, out BindingSlot slot))
             {
                 binding = null!;
                 owned = false;
@@ -172,7 +173,7 @@ internal sealed class RenderBindingStore
     /// <summary>Retires the binding behind <paramref name="handle"/> and its asset mapping.</summary>
     internal bool TryTakeByHandle(
         RenderHandle handle,
-        out AssetGuid assetId,
+        out AssetHandle assetHandle,
         out IRuntimeBinding binding,
         out bool owned
     )
@@ -181,27 +182,27 @@ internal sealed class RenderBindingStore
         {
             if (!TryGetSlot(handle, out BindingSlot slot))
             {
-                assetId = AssetGuid.Invalid;
+                assetHandle = AssetHandle<IAsset>.Invalid;
                 binding = null!;
                 owned = false;
                 return false;
             }
 
-            assetId = slot.Asset;
+            assetHandle = slot.Asset;
             binding = slot.Binding!;
             owned = slot.Owned;
-            _handles.Remove(assetId);
+            _handles.Remove(assetHandle);
             RetireSlot((int)handle.Slot, slot);
             return true;
         }
     }
 
     /// <summary>Retires every live slot for teardown and returns the bindings it removed.</summary>
-    internal List<(AssetGuid Guid, IRuntimeBinding Binding, bool Owned)> TakeAll()
+    internal List<(AssetHandle Handle, IRuntimeBinding Binding, bool Owned)> TakeAll()
     {
         lock (_gate)
         {
-            var removed = new List<(AssetGuid Guid, IRuntimeBinding Binding, bool Owned)>();
+            var removed = new List<(AssetHandle Handle, IRuntimeBinding Binding, bool Owned)>();
             for (int i = 0; i < _slots.Count; i++)
             {
                 BindingSlot slot = _slots[i];
@@ -223,7 +224,7 @@ internal sealed class RenderBindingStore
     {
         slot.Binding = null;
         slot.Owned = false;
-        slot.Asset = AssetGuid.Invalid;
+        slot.Asset = AssetHandle<IAsset>.Invalid;
         slot.Generation = NextGeneration(slot.Generation);
         _freeSlots.Add(index);
         _boundCount--;
@@ -255,6 +256,6 @@ internal sealed class RenderBindingStore
         internal uint Generation;
         internal IRuntimeBinding? Binding;
         internal bool Owned;
-        internal AssetGuid Asset;
+        internal AssetHandle Asset = AssetHandle<IAsset>.Invalid;
     }
 }

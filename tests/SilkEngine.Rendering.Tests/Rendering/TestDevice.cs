@@ -5,6 +5,9 @@ namespace SilkEngine.Rendering.Tests.Rendering;
 internal class TestDevice : IRenderDevice
 {
     private uint _nextHandle;
+    public int ShaderCreations { get; private set; }
+    public int TextureCreations { get; private set; }
+    public int PipelineStateCreations { get; private set; }
 
     protected uint NextHandle() => ++_nextHandle;
 
@@ -51,7 +54,11 @@ internal class TestDevice : IRenderDevice
         ReadOnlySpan<byte> rgbaPixels
     ) => new(NextHandle());
 
-    public virtual TextureHandle CreateTexture(in TextureDesc desc) => new(NextHandle());
+    public virtual TextureHandle CreateTexture(in TextureDesc desc)
+    {
+        TextureCreations++;
+        return new(NextHandle());
+    }
 
     public virtual void BindTexture(uint slot, TextureHandle texture) =>
         throw new NotSupportedException();
@@ -63,10 +70,17 @@ internal class TestDevice : IRenderDevice
         uint sizeBytes
     ) => throw new NotSupportedException();
 
-    public virtual ShaderHandle CreateShader(in ShaderDesc desc) => new(NextHandle());
+    public virtual ShaderHandle CreateShader(in ShaderDesc desc)
+    {
+        ShaderCreations++;
+        return new(NextHandle());
+    }
 
-    public virtual PipelineStateHandle CreatePipelineState(in PipelineStateDesc desc) =>
-        new(NextHandle());
+    public virtual PipelineStateHandle CreatePipelineState(in PipelineStateDesc desc)
+    {
+        PipelineStateCreations++;
+        return new(NextHandle());
+    }
 
     public virtual void SetPipelineState(PipelineStateHandle pipelineState) =>
         throw new NotSupportedException();

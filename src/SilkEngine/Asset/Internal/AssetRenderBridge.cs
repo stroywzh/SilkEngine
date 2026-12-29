@@ -10,21 +10,20 @@ namespace SilkEngine.Asset.Internal;
 /// directly. A render pin is an ordinary caller ticket, so holding it keeps the record alive.</remarks>
 internal sealed class AssetRenderBridge
 {
-    /// <summary>Process-wide bridge used by the engine runtime table.</summary>
-    internal static AssetRenderBridge Instance { get; } = new();
+    internal AssetRenderBridge() { }
 
-    private AssetRenderBridge() { }
+    internal bool TryTakeReady(out AssetHandle handle) =>
+        AssetNotificationStore.TryTakeReady(out handle);
 
-    internal bool TryTakeReady(out AssetGuid guid) => AssetNotificationStore.TryTakeReady(out guid);
+    internal bool TryTakeRetentionReleased(out AssetHandle handle) =>
+        AssetNotificationStore.TryTakeRetentionReleased(out handle);
 
-    internal bool TryTakeRetentionReleased(out AssetGuid guid) =>
-        AssetNotificationStore.TryTakeRetentionReleased(out guid);
+    internal bool TryTakeRemoved(out AssetHandle handle) =>
+        AssetNotificationStore.TryTakeRemoved(out handle);
 
-    internal bool TryTakeRemoved(out AssetGuid guid) => AssetNotificationStore.TryTakeRemoved(out guid);
-
-    internal bool TryGetRenderAsset(AssetGuid guid, [MaybeNullWhen(false)] out IAsset asset)
+    internal bool TryGetRenderAsset(AssetHandle handle, [MaybeNullWhen(false)] out IAsset asset)
     {
-        if (AssetSystemHost.Store.TryGet(guid, out AssetView view))
+        if (AssetSystemHost.Store.TryGet(handle.Id, out AssetView view))
         {
             asset = view.Asset;
             return true;
@@ -34,21 +33,21 @@ internal sealed class AssetRenderBridge
         return false;
     }
 
-    internal bool TryGetView(AssetGuid guid, out AssetView view) =>
-        AssetSystemHost.Store.TryGet(guid, out view);
+    internal bool TryGetView(AssetHandle handle, out AssetView view) =>
+        AssetSystemHost.Store.TryGet(handle.Id, out view);
 
     /// <summary>Takes one render pin (caller ticket); the caller must dispose it to release the record.</summary>
     internal bool TryAcquirePin(
-        AssetGuid guid,
+        AssetHandle asset,
         [MaybeNullWhen(false)] out AssetHandle<IAsset> handle
     )
     {
-        handle = AssetSystemHost.TryAcquireRenderPin<IAsset>(guid);
+        handle = AssetSystemHost.TryAcquireRenderPin<IAsset>(asset.Id);
         return handle is not null;
     }
 
-    internal bool IsRetentionHeld(AssetGuid guid) =>
-        TryGetView(guid, out AssetView view) && view.Lifetime.RetentionCount;
+    internal bool IsRetentionHeld(AssetHandle handle) =>
+        TryGetView(handle, out AssetView view) && view.Lifetime.RetentionCount;
 
     /// <summary>Admitted load requests that have not completed yet: queued plus in-flight decodes.</summary>
     internal int PendingCount => AssetSystemHost.Dispatcher.PendingCount;

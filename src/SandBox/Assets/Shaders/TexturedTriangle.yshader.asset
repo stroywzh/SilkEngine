@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "assetType": "shader",
+  "source": "TexturedTriangle.yshader",
+  "sourceHash": "sha256:39e9ca107a206cd612b45f9f50c9c352ccc6df37d52b806d9fb2066281bc33e3",
+  "guid": "7ab8b9a76ea745b7bb9cd7537d717baf",
+  "importer": "yotsuba",
+  "importerVersion": 1,
+  "artifact": {
+    "hash": "sha256:4102c83e83c1925ff423f2de0a05b8d562c684cba0303b6c8178075d423f9866",
+    "length": 5184
+  }
+}

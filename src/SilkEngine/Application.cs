@@ -36,6 +36,9 @@ public class Application
     internal static Dictionary<AssetTypeId, IAssetSerializer> AssetSerializers { get; set; } =
         new Dictionary<AssetTypeId, IAssetSerializer> { };
 
+    /// <summary>Typed frame-input layout frozen for the current engine run.</summary>
+    internal static FrameInputLayout FrameInputLayout = null!;
+
     /// <summary>Asset worker tuning; read when the worker starts or when a request is submitted.</summary>
     public static class AssetSetting
     {

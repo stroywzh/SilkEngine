@@ -1,0 +1,63 @@
+using YotsubaShader.GlslSyntax;
+using YotsubaShader.GlslSyntax.Resources;
+using YotsubaShader.GlslSyntax.Resources.Types;
+using YotsubaShader.GlslSyntax.Types;
+using YotsubaShader.Language;
+using static YotsubaShader.GlslSyntax.Methods.Intrinsic;
+
+public struct VertexInput
+{
+    [location(0)] public vec3 Position;
+    [location(1)] public vec3 Normal;
+    [location(2)] public vec2 Uv;
+}
+
+public struct VertexOutput
+{
+    [gl_Position] public vec4 Position;
+    [location(0)] public vec2 Uv;
+}
+
+public struct PixelInput
+{
+    [location(0)] public vec2 Uv;
+}
+
+public struct CameraFrame
+{
+    public mat4 ViewProjection;
+}
+
+public struct MeshDraw
+{
+    public mat4 World;
+    public vec4 Tint;
+}
+
+public class TexturedTriangle
+{
+    [uniform, layout(0, 0)]
+    public CameraFrame Camera;
+
+    [layout(0, 1)]
+    public sampler2D MainTexture;
+
+    [uniform, layout(0, 2)]
+    public MeshDraw Draw;
+
+    [ShaderStage(Stage.Vertex)]
+    public VertexOutput Vertex(VertexInput input)
+    {
+        VertexOutput output;
+        output.Position = Camera.ViewProjection * (Draw.World * new vec4(input.Position, 1f));
+        output.Uv = input.Uv;
+        return output;
+    }
+
+    [ShaderStage(Stage.Fragment)]
+    [return: location(0)]
+    public vec4 Fragment(PixelInput input)
+    {
+        return texture(MainTexture, input.Uv) * Draw.Tint;
+    }
+}

@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 2,
+  "assetType": "texture",
+  "source": "ParityCorners.png",
+  "sourceHash": "sha256:7f18f603aae6c7c2d6262622d1649888300df8e4d010ab4db5706db4b891a062",
+  "guid": "056ae4b8569b4fec931802ac3198e560",
+  "importSettingsHash": "sha256:c7b154dd194ba5d13be83c627c8b9a8e8d7c837e4279a9ac3247edaece994e77",
+  "artifact": {
+    "hash": "sha256:35abb8f5b644531596be570fddb19b6b0e4b993ab7eeb07df54a2500f3272e9e",
+    "length": 16
+  },
+  "importer": "png",
+  "importerVersion": 2,
+  "width": 2,
+  "height": 2,
+  "format": "RGBA32",
+  "colorSpace": "SRGB",
+  "mipCount": 1,
+  "importSettings": {
+    "srgb": true
+  }
+}

@@ -11,19 +11,19 @@ public readonly struct FrameContext
     /// <summary>1-based index of the frame being recorded; zero for <c>default</c>.</summary>
     public ulong FrameIndex { get; }
 
-    /// <summary>Scene snapshot captured for this frame, or <c>null</c> when no scene is active.</summary>
-    public SceneFrameSnapshot? Scene { get; }
+    /// <summary>Typed inputs captured on the main thread for this frame; valid until the frame finishes.</summary>
+    public FrameInputs Inputs { get; }
 
     /// <summary>Creates a frame snapshot; the render thread is the only caller.</summary>
     internal FrameContext(
         IRenderPipeline? pipeline,
         ulong frameIndex,
-        SceneFrameSnapshot? scene
+        FrameInputs? inputs
     )
     {
         Pipeline = pipeline;
         FrameIndex = frameIndex;
-        Scene = scene;
+        Inputs = inputs ?? FrameInputs.Empty;
     }
 }
 
@@ -33,9 +33,5 @@ public ref struct CommandContext
     /// <summary>Device that executes the recorded commands.</summary>
     public IRenderDevice Device { get; internal set; }
 
-    /// <summary>Creates the execution context.</summary>
-    internal CommandContext(IRenderDevice device)
-    {
-        Device = device;
-    }
+    internal CommandContext(IRenderDevice device) => Device = device;
 }

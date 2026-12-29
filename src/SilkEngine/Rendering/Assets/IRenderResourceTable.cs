@@ -15,12 +15,12 @@ public interface IRenderResourceTable
     bool TryGetBinding<T>(RenderHandle handle, out T binding)
         where T : class, IRuntimeBinding;
 
-    /// <summary>Gets the live binding for the asset identity carried by a scene snapshot.</summary>
-    /// <param name="assetId">Asset identity from a <see cref="SceneMeshDraw"/>.</param>
+    /// <summary>Gets the live binding for the asset handle carried by a scene snapshot.</summary>
+    /// <param name="assetHandle">Asset handle from a <see cref="MeshFrameRecord"/>.</param>
     /// <param name="binding">The binding when the asset is bound with the requested type.</param>
     /// <returns><c>false</c> when the asset has no live binding of that type.</returns>
     /// <remarks>Render thread only.</remarks>
-    bool TryGetBinding<T>(AssetGuid assetId, out T binding)
+    bool TryGetBinding<T>(AssetHandle assetHandle, out T binding)
         where T : class, IRuntimeBinding;
 
     /// <summary>True while the handle refers to a live binding; safe to call from any thread.</summary>
@@ -47,4 +47,12 @@ public interface IRenderResourceTable
     /// <remarks>Render thread only.</remarks>
     int CollectBindings<T>(List<T> destination)
         where T : class, IRuntimeBinding;
+
+    /// <summary>Adopts ready assets and uploads pending bindings within the frame budget.</summary>
+    /// <param name="device">Device the bindings belong to.</param>
+    void Drain(IRenderDevice device) { }
+
+    /// <summary>Releases every binding owned by this table for <paramref name="device"/>.</summary>
+    /// <param name="device">Device the bindings belong to.</param>
+    void Dispose(IRenderDevice device) { }
 }

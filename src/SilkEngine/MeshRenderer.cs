@@ -9,10 +9,10 @@ namespace SilkEngine;
 public sealed class MeshRenderer : Component
 {
     /// <summary>Mesh drawn for this entity.</summary>
-    public AssetRef<Mesh> Mesh;
+    public AssetHandle<Mesh> Mesh = AssetHandle<Mesh>.Invalid;
 
     /// <summary>Material used by this renderer; invalid selects the built-in default material.</summary>
-    public AssetRef<Material> Material;
+    public AssetHandle<Material> Material = AssetHandle<Material>.Invalid;
 
     public MeshRenderer(GameObject owner)
         : base(owner) { }

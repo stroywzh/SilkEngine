@@ -18,7 +18,7 @@ internal sealed class SceneAssembly
     private SceneAssembly(
         List<GameObject> entities,
         Dictionary<int, GameObject> byLocalId,
-        Dictionary<AssetGuid, AssetHandle<IAsset>> pins
+        Dictionary<AssetHandle, AssetHandle<IAsset>> pins
     )
     {
         Entities = entities;
@@ -33,7 +33,7 @@ internal sealed class SceneAssembly
     internal Dictionary<int, GameObject> ByLocalId { get; }
 
     /// <summary>Pins owned by this graph; the owner takes them over on success.</summary>
-    internal Dictionary<AssetGuid, AssetHandle<IAsset>> Pins { get; }
+    internal Dictionary<AssetHandle, AssetHandle<IAsset>> Pins { get; }
 
     /// <summary>Builds the entity graph; on failure the partial result is rolled back before rethrowing.</summary>
     internal static SceneAssembly Assemble(List<EntityData> entities)
@@ -42,7 +42,7 @@ internal sealed class SceneAssembly
 
         var created = new List<GameObject>(entities.Count);
         var byLocalId = new Dictionary<int, GameObject>(entities.Count);
-        var pins = new Dictionary<AssetGuid, AssetHandle<IAsset>>();
+        var pins = new Dictionary<AssetHandle, AssetHandle<IAsset>>();
         var context = new SerializationContext();
         var serializer = new ReflectionSerializer();
 
@@ -67,7 +67,7 @@ internal sealed class SceneAssembly
     /// <summary>Destroys <paramref name="created"/> in reverse order and disposes <paramref name="pins"/>.</summary>
     internal static void Rollback(
         List<GameObject> created,
-        Dictionary<AssetGuid, AssetHandle<IAsset>> pins
+        Dictionary<AssetHandle, AssetHandle<IAsset>> pins
     )
     {
         for (int i = created.Count - 1; i >= 0; i--)

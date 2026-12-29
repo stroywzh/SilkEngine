@@ -25,6 +25,14 @@ internal static class RenderGraphCompiler
 
         foreach (GraphResourceUse use in uses.OrderBy(static item => item.OrderIndex))
         {
+            if (
+                use.Access == GraphAccess.Read
+                && use.LoadAction is GraphLoadAction.Clear or GraphLoadAction.DontCare
+            )
+                throw new InvalidOperationException(
+                    $"Pass '{use.PassId.Owner}/{use.PassId.Name}' cannot use {use.LoadAction} "
+                        + $"when reading '{use.Key.Owner}/{use.Key.Name}'."
+                );
             if (use.LoadAction == GraphLoadAction.Load && !initialized.Contains(use.Key))
                 throw new InvalidOperationException($"Pass '{use.PassId}' loads '{use.Key.Owner}/{use.Key.Name}' before initialization.");
             if (use.LoadAction is GraphLoadAction.Clear or GraphLoadAction.DontCare)
@@ -35,7 +43,9 @@ internal static class RenderGraphCompiler
             if (reads && !initialized.Contains(use.Key))
                 throw new InvalidOperationException($"Pass '{use.PassId}' reads '{use.Key.Owner}/{use.Key.Name}' before a write.");
             if (writes)
+            {
                 initialized.Add(use.Key);
+            }
         }
 
         RenderPassId[] order = passes.OrderBy(static pair => pair.Key).Select(static pair => pair.Value).ToArray();

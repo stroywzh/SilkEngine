@@ -216,7 +216,7 @@ internal static class SceneDemo
     {
         using AssetHandle<Texture> texture = Assets.LoadHandle<Texture>(SharedPinTexturePath);
 
-        SceneInstance scene = Scene.Instantiate(CreateSharedAssetScene(texture.Guid));
+        SceneInstance scene = Scene.Instantiate(CreateSharedAssetScene(texture));
         GameObject[] entities = Snapshot(scene);
 
         Check(entities.Length == 2, "shared asset scene creates two entities");
@@ -234,8 +234,7 @@ internal static class SceneDemo
             if (firstRef is not null && secondRef is not null)
             {
                 Check(
-                    firstRef.Texture.AssetId == texture.Guid
-                        && secondRef.Texture.AssetId == texture.Guid,
+                    firstRef.Texture == texture && secondRef.Texture == texture,
                     "both reference fields hold the texture identity"
                 );
             }
@@ -491,7 +490,7 @@ internal static class SceneDemo
         }
     }
 
-    private static SceneData CreateSharedAssetScene(AssetGuid texture)
+    private static SceneData CreateSharedAssetScene(AssetHandle texture)
     {
         return new SceneData
         {
@@ -512,7 +511,7 @@ internal static class SceneDemo
         };
     }
 
-    private static JsonObject CreateTextureRef(AssetGuid texture) =>
+    private static JsonObject CreateTextureRef(AssetHandle texture) =>
         new() { ["texture"] = new JsonObject { ["asset"] = texture.ToString() } };
 
     private static void RunCheck(string name, Action check)

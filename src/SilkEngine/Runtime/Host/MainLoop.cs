@@ -228,9 +228,9 @@ public sealed class MainLoop : EngineThread
     {
         var render = _renderThread!;
 
-        // Collected on the main thread after LateUpdate; the render thread only reads the copy.
-        SceneFrameSnapshot? scene = SceneRenderCollector.Capture();
-        render.PublishFrame(scene);
+        // Captured on the main thread after LateUpdate; the render thread only reads this frame's records.
+        FrameInputs inputs = Application.FrameInputLayout.Capture();
+        render.PublishFrame(inputs);
         render.WaitForFrameFinished(StopToken);
         Volatile.Write(ref _lastFrameSucceeded, render.LastFrameSucceeded ? 1 : 0);
     }

@@ -1,0 +1,30 @@
+using YotsubaShader.GlslSyntax;
+using YotsubaShader.GlslSyntax.Types;
+using YotsubaShader.Language;
+
+public struct VertexInput { [location(0)] public vec2 Position; }
+public struct VertexOutput
+{
+    [gl_Position] public vec4 Position;
+    [location(0)] public vec2 Uv;
+}
+public struct PixelInput { [location(0)] public vec2 Uv; }
+
+public class TriangleProbe
+{
+    [ShaderStage(Stage.Vertex)]
+    public VertexOutput Vertex(VertexInput input)
+    {
+        VertexOutput output;
+        output.Position = new vec4(input.Position, 0f, 1f);
+        output.Uv = input.Position * 0.5f + new vec2(0.5f);
+        return output;
+    }
+
+    [ShaderStage(Stage.Fragment)]
+    [return: location(0)]
+    public vec4 Fragment(PixelInput input)
+    {
+        return new vec4(input.Uv.X, input.Uv.Y, 0.5f, 1f);
+    }
+}

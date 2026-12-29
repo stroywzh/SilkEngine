@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "assetType": "shader",
+  "source": "OutputProbe.yshader",
+  "sourceHash": "sha256:b9b619fd8cbb49bd0b8df56a1fe35dc3805eae367208a8bca36b3463ef222f4f",
+  "guid": "c3531c85fa9d49e48055c02e68f19c55",
+  "importer": "yotsuba",
+  "importerVersion": 1,
+  "artifact": {
+    "hash": "sha256:8f9f16bcbe00b8725a735dfa226d919607461eecee5326e6e5d389eb1a641f5f",
+    "length": 7273
+  }
+}

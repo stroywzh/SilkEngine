@@ -54,7 +54,7 @@ public sealed class SharedLink : Component
 [ComponentType("sandbox.texture-ref")]
 public sealed class TextureRefProbe : Component
 {
-    public AssetRef<Texture> Texture;
+    public AssetHandle<Texture> Texture = AssetHandle<Texture>.Invalid;
 
     public TextureRefProbe(GameObject owner)
         : base(owner) { }

@@ -12,7 +12,7 @@ internal sealed class MeshSidecar : IImportSidecar
 
     public const int CurrentSchemaVersion = 1;
     public const string ObjImporterName = "obj";
-    public const int CurrentImporterVersion = 1;
+    public const int CurrentImporterVersion = 2;
 
     private static readonly SidecarFileStore<MeshSidecar> s_store = new(Validate);
 

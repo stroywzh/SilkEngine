@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "source": "Parity.scene",
+  "sourceHash": "sha256:07a9eca06a8e1d37665b151a4be6cb1c57cd64198997381bc2149a9ead888a81",
+  "guid": "65c806d7f8b5437ebeafecf56d369da5",
+  "importer": "scene",
+  "importerVersion": 1,
+  "artifact": {
+    "hash": "sha256:10773e65b158d5fbe5f7695fa5dff1f1d420b12c2f37edefd470fb62b33dc3fb",
+    "length": 971
+  },
+  "entityCount": 4,
+  "references": {
+    "Assets/ParityQuad.obj": "8f311b5b0370465ea72f8728c765dbc3",
+    "Assets/Materials/ParityCorners.material": "990b7e395a63464a83f42af2585099f5",
+    "Assets/Materials/Solid.material": "bc5b40b3eb194db1ac4476e32dc30b54"
+  }
+}

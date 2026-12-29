@@ -10,11 +10,11 @@ public sealed class SerializationContext
 {
     private readonly Dictionary<GameObject, int> _localIds = new();
     private readonly Dictionary<int, GameObject> _entities = new();
-    private readonly List<AssetGuid> _assets = new();
-    private readonly HashSet<AssetGuid> _assetSet = new();
+    private readonly List<AssetHandle> _assets = new();
+    private readonly HashSet<AssetHandle> _assetSet = new();
 
     /// <summary>Assets referenced by serialized fields, in first-seen order.</summary>
-    public IReadOnlyCollection<AssetGuid> ReferencedAssets => _assets;
+    public IReadOnlyCollection<AssetHandle> ReferencedAssets => _assets;
 
     /// <summary>Registers <paramref name="entity"/> under <paramref name="localId"/> in both directions.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="localId"/> is negative.</exception>
@@ -45,10 +45,10 @@ public sealed class SerializationContext
     public bool TryGetEntity(int localId, out GameObject entity) =>
         _entities.TryGetValue(localId, out entity!);
 
-    /// <summary>Records one referenced asset for eager loading; invalid ids are ignored.</summary>
-    public void CollectAssetReference(AssetGuid assetId)
+    /// <summary>Records one referenced asset for eager loading; invalid handles are ignored.</summary>
+    public void CollectAssetReference(AssetHandle asset)
     {
-        if (assetId.IsValid && _assetSet.Add(assetId))
-            _assets.Add(assetId);
+        if (asset is not null && asset.IsValid && _assetSet.Add(asset))
+            _assets.Add(asset);
     }
 }

@@ -1,5 +1,5 @@
 {
-  "shader": "Assets/Shaders/UnlitTextured.shader",
+  "shader": "Assets/Shaders/TexturedTriangle.yshader",
   "baseColor": [0.92, 0.78, 0.62, 1],
   "mainTexture": "Assets/Image.png"
 }

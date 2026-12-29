@@ -8,21 +8,28 @@ namespace SilkEngine.Asset;
 /// lifetime from it, so it never keeps its own record alive.</remarks>
 public abstract class AssetBase : IAsset
 {
+    private readonly AssetHandle _retention;
+
     /// <summary>Creates an asset bound to its store-issued retention handle.</summary>
     protected AssetBase(AssetHandle retention)
     {
         ArgumentNullException.ThrowIfNull(retention);
+        if (retention.Lifetime is null)
+            throw new InvalidOperationException("An asset requires an owning retention handle.");
 
-        Guid = retention.Guid;
-        Lifetime = retention.Lifetime;
+        _retention = retention;
+        AssetHandle = new AssetHandle<IAsset>(retention.Id);
     }
 
     /// <summary>Content-side catalog type name of this runtime asset.</summary>
     public abstract string AssetTypeName { get; }
 
-    /// <summary>Persistent identity of this asset.</summary>
-    public AssetGuid Guid { get; }
+    /// <summary>Runtime identity of this asset; disposing this reference does not release the asset.</summary>
+    public AssetHandle AssetHandle { get; }
+
+    /// <summary>Persistent identity; asset-system implementation only.</summary>
+    internal AssetGuid Guid => AssetHandle.Id;
 
     /// <summary>Reference counts of the store record; caller tickets are taken from it.</summary>
-    internal AssetLifetime Lifetime { get; }
+    internal AssetLifetime Lifetime => _retention.Lifetime!;
 }

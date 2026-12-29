@@ -74,7 +74,15 @@ internal static class ObjMeshParser
             else if (keyword.SequenceEqual("vn"))
             {
                 ParseFloats(rest, components[..3], sourceName, lineNumber, "vn");
-                normals.Add((components[0], components[1], components[2]));
+                (float x, float y, float z) = (components[0], components[1], components[2]);
+                if (
+                    !float.IsFinite(x)
+                    || !float.IsFinite(y)
+                    || !float.IsFinite(z)
+                    || (x == 0 && y == 0 && z == 0)
+                )
+                    throw Malformed(sourceName, lineNumber, "normal must be finite and nonzero");
+                normals.Add((x, y, z));
             }
             else if (keyword.SequenceEqual("vt"))
             {

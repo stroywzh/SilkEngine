@@ -61,6 +61,7 @@ internal static class AssetImporterRegistry
         Register(new PngAssetImporter());
         Register(new ObjMeshImporter());
         Register(new ShaderAssetImporter());
+        Register(new YotsubaShaderAssetImporter());
         Register(new MaterialAssetImporter());
         Register(new PrefabAssetImporter());
         Register(new SceneAssetImporter());

@@ -12,7 +12,7 @@ internal static class SceneInstantiator
         SceneGraphValidator.ValidateScene(
             data,
             "Scene",
-            PrefabReferenceMode.Guid,
+            PrefabReferenceMode.Handle,
             static message => new InvalidDataException(message)
         );
 

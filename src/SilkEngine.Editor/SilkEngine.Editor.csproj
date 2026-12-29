@@ -8,4 +8,10 @@
     <ItemGroup>
         <ProjectReference Include="..\SilkEngine\SilkEngine.csproj" />
     </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="YotsubaShader.Compiler.Library" Version="1.1.4" />
+        <PackageReference Include="YotsubaShader.GlslSyntax" Version="1.1.4" />
+        <PackageReference Include="YotsubaShader.SpirvSyntax" Version="1.1.4" />
+    </ItemGroup>
 </Project>

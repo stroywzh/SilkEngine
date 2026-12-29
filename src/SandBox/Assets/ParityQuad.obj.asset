@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "source": "ParityQuad.obj",
+  "sourceHash": "sha256:6d95c10a3c68926ea96fc8d5f3517e5f2768c9e4ab8013483106bc3a543b5b91",
+  "guid": "8f311b5b0370465ea72f8728c765dbc3",
+  "importer": "obj",
+  "importerVersion": 2,
+  "artifact": {
+    "hash": "sha256:4632613ff78d40418d41e482a6949d0df78e23fbe71425bd66a8661ef4232171",
+    "length": 140
+  },
+  "vertexCount": 4,
+  "indexCount": 6,
+  "vertexStride": 32,
+  "indexFormat": "UInt16",
+  "vertexBytes": 128,
+  "indexBytes": 12
+}

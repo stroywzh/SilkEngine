@@ -47,6 +47,30 @@ public sealed class RenderGraphBuilder
         GraphResourceDescription expectedDescription, GraphLoadAction loadAction = GraphLoadAction.Load) =>
         DeclareAccess(passId, orderIndex, key, GraphAccess.ReadWrite, expectedDescription, loadAction);
 
+    /// <summary>
+    /// Declares that this pass reads the latest color resource written by an earlier-configured pass.
+    /// </summary>
+    /// <returns>The selected upstream color resource.</returns>
+    public GraphResourceKey ReadLatestColor(RenderPassId passId, int orderIndex)
+    {
+        for (int i = _uses.Count - 1; i >= 0; i--)
+        {
+            GraphResourceUse use = _uses[i];
+            if (use.Access is not (GraphAccess.Write or GraphAccess.ReadWrite))
+                continue;
+            if (!_byKey.TryGetValue(use.Key, out GraphResourceEntry? resource))
+                continue;
+            if (resource.Description.Kind is not (GraphResourceKind.ColorTexture or GraphResourceKind.RenderTarget))
+                continue;
+            Read(passId, orderIndex, use.Key, resource.Description);
+            return use.Key;
+        }
+
+        throw new InvalidOperationException(
+            $"Pass '{passId}' has no earlier color output to read."
+        );
+    }
+
     /// <summary>Records one resource access for a pass; compilation validates it against registrations and ordering.</summary>
     public void DeclareAccess(RenderPassId passId, int orderIndex, GraphResourceKey key,
         GraphAccess access, GraphResourceDescription? expectedDescription = null,

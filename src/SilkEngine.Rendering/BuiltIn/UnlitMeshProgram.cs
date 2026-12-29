@@ -170,7 +170,7 @@ public sealed class UnlitMeshProgram : IDisposable
     /// <param name="world">Local-to-world matrix of this draw.</param>
     /// <param name="tint">Linear-space fragment tint and alpha.</param>
     /// <exception cref="InvalidOperationException">No frame is open.</exception>
-    public void RecordDraw(ICommandBuffer commands, IMeshBinding mesh, in Float4x4 world, Color tint)
+    public void RecordDraw(ICommandBuffer commands, IMeshResource mesh, in Float4x4 world, Color tint)
     {
         ArgumentNullException.ThrowIfNull(commands);
         ArgumentNullException.ThrowIfNull(mesh);
@@ -194,7 +194,7 @@ public sealed class UnlitMeshProgram : IDisposable
     /// <exception cref="InvalidOperationException">No frame is open.</exception>
     public void RecordMaterialDraw(
         ICommandBuffer commands,
-        IMeshBinding mesh,
+        IMeshResource mesh,
         in Float4x4 world,
         Color tint,
         PipelineStateHandle pipelineState,
@@ -217,7 +217,7 @@ public sealed class UnlitMeshProgram : IDisposable
     }
 
     // Pipeline state is set by the caller; then constants, geometry bindings and the indexed draw.
-    private void RecordDrawCore(ICommandBuffer commands, IMeshBinding mesh, in Float4x4 world, Color tint)
+    private void RecordDrawCore(ICommandBuffer commands, IMeshResource mesh, in Float4x4 world, Color tint)
     {
         ConstantRange constants = _constants.Write(new MeshDrawConstants(world, tint));
         var setConstants = new SetConstantBufferCommand(

@@ -1,7 +1,7 @@
 using Silk.NET.Maths;
 using Silk.NET.OpenGL;
 using Silk.NET.Windowing;
-
+using SilkEngine.Rendering.Assets;
 
 namespace SilkEngine.Rendering.BuiltIn;
 
@@ -13,8 +13,26 @@ namespace SilkEngine.Rendering.BuiltIn;
 /// </remarks>
 public sealed class SilkOpenGLBackend : RenderBackendBase
 {
+    /// <summary>Creates the OpenGL backend with an optional project-supplied render resource table.</summary>
+    public SilkOpenGLBackend()
+        : base(BuiltInRenderAssets.CreateBindingTable()) { }
+
     /// <inheritdoc />
     public override string Name => "Silk.NET OpenGL";
+
+    // /// <inheritdoc />
+    // public override IRenderResourceTable Assets => _assets;
+
+    /// <inheritdoc />
+    public override void PrepareAssets() => Assets.Drain(RequireDevice());
+
+    /// <inheritdoc />
+    protected override void OnDisposeCore()
+    {
+        if (Device is { } device)
+            Assets.Dispose(device);
+        base.OnDisposeCore();
+    }
 
     // Override template (kept as a comment, not code): an implementation assembly that
     // declares [RenderCommand] structs gets a populated RenderCommandTable; before the first command it

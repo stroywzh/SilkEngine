@@ -16,8 +16,8 @@ internal sealed class AssetUploadScheduler
 
     private readonly object _gate;
     private readonly Dictionary<Type, IAssetUploader> _uploaders = new();
-    private readonly List<AssetGuid> _pending = new();
-    private readonly Dictionary<AssetGuid, string> _failed = new();
+    private readonly List<AssetHandle> _pending = new();
+    private readonly Dictionary<AssetHandle, string> _failed = new();
 
     internal AssetUploadScheduler(object gate, IEnumerable<IAssetUploader> uploaders)
     {
@@ -64,28 +64,28 @@ internal sealed class AssetUploadScheduler
             return _uploaders.ContainsKey(assetType);
     }
 
-    /// <summary>True when <paramref name="assetId"/> is already queued for upload.</summary>
-    internal bool IsPending(AssetGuid assetId)
+    /// <summary>True when <paramref name="assetHandle"/> is already queued for upload.</summary>
+    internal bool IsPending(AssetHandle assetHandle)
     {
         lock (_gate)
-            return _pending.Contains(assetId);
+            return _pending.Contains(assetHandle);
     }
 
-    /// <summary>Queues <paramref name="assetId"/> once for a future upload attempt.</summary>
-    internal void AddPending(AssetGuid assetId)
+    /// <summary>Queues <paramref name="assetHandle"/> once for a future upload attempt.</summary>
+    internal void AddPending(AssetHandle assetHandle)
     {
         lock (_gate)
         {
-            if (!_pending.Contains(assetId))
-                _pending.Add(assetId);
+            if (!_pending.Contains(assetHandle))
+                _pending.Add(assetHandle);
         }
     }
 
-    /// <summary>Removes <paramref name="assetId"/> from the pending queue, if present.</summary>
-    internal void RemovePending(AssetGuid assetId)
+    /// <summary>Removes <paramref name="assetHandle"/> from the pending queue, if present.</summary>
+    internal void RemovePending(AssetHandle assetHandle)
     {
         lock (_gate)
-            _pending.Remove(assetId);
+            _pending.Remove(assetHandle);
     }
 
     /// <summary>Removes the pending entry at <paramref name="index"/>; render thread only.</summary>
@@ -95,18 +95,18 @@ internal sealed class AssetUploadScheduler
             _pending.RemoveAt(index);
     }
 
-    /// <summary>Marks <paramref name="assetId"/> failed once; false when it was already marked.</summary>
-    internal bool TryMarkFailed(AssetGuid assetId, string reason)
+    /// <summary>Marks <paramref name="assetHandle"/> failed once; false when it was already marked.</summary>
+    internal bool TryMarkFailed(AssetHandle assetHandle, string reason)
     {
         lock (_gate)
-            return _failed.TryAdd(assetId, reason);
+            return _failed.TryAdd(assetHandle, reason);
     }
 
-    /// <summary>Clears the failed mark for <paramref name="assetId"/>; true when one was present.</summary>
-    internal bool ClearFailed(AssetGuid assetId)
+    /// <summary>Clears the failed mark for <paramref name="assetHandle"/>; true when one was present.</summary>
+    internal bool ClearFailed(AssetHandle assetHandle)
     {
         lock (_gate)
-            return _failed.Remove(assetId);
+            return _failed.Remove(assetHandle);
     }
 
     /// <summary>Clears pending and failed state for teardown and returns how many assets were marked failed.</summary>
@@ -143,20 +143,20 @@ internal sealed class AssetUploadScheduler
                 break;
             }
 
-            AssetGuid guid = _pending[index];
+            AssetHandle handle = _pending[index];
 
-            if (!host.TryGetView(guid, out AssetView view))
+            if (!host.TryGetView(handle, out AssetView view))
             {
                 // The record left the store between the ready notification and this attempt.
                 host.CountDropped();
-                host.DropPin(guid);
+                host.DropPin(handle);
                 RemovePendingAt(index);
                 continue;
             }
 
             IAsset asset = view.Asset;
 
-            if (host.IsBound(guid))
+            if (host.IsBound(handle))
             {
                 RemovePendingAt(index);
                 continue;
@@ -165,7 +165,7 @@ internal sealed class AssetUploadScheduler
             if (!_uploaders.TryGetValue(asset.GetType(), out IAssetUploader? uploader))
             {
                 // A data asset (for example a SceneAsset) has no render representation; skipping it is normal.
-                host.DropPin(guid);
+                host.DropPin(handle);
                 RemovePendingAt(index);
                 continue;
             }
@@ -206,13 +206,19 @@ internal sealed class AssetUploadScheduler
 
             if (result == AssetUploadResult.Uploaded && binding is not null)
             {
-                host.AddUploadedBinding(guid, binding);
+                host.AddUploadedBinding(handle, binding);
+                RemovePendingAt(index);
+                continue;
+            }
+            if (result == AssetUploadResult.Skipped)
+            {
+                host.DropPin(handle);
                 RemovePendingAt(index);
                 continue;
             }
 
-            host.DropPin(guid);
-            host.ReportUploadFailure(device, guid, asset, uploader);
+            host.DropPin(handle);
+            host.ReportUploadFailure(device, handle, asset, uploader);
             RemovePendingAt(index);
         }
 

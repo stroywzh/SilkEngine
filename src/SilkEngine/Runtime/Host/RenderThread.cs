@@ -15,7 +15,7 @@ internal sealed class RenderThread : EngineThread
     private ulong _publishedFrameId;
     private ulong _completedFrameId;
     private ulong _failedFrameId;
-    private SceneFrameSnapshot? _publishedScene;
+    private FrameInputs? _publishedInputs;
     private int _ready;
     private int _stopping;
     private ExceptionDispatchInfo? _fault;
@@ -82,8 +82,9 @@ internal sealed class RenderThread : EngineThread
     /// <summary>Publishes the frame announced by <see cref="Time"/> and its scene snapshot into the single slot.</summary>
     /// <remarks>Main thread only; it is the sole writer of <c>_publishedFrameId</c> and <c>_publishedScene</c>. The
     /// snapshot is written before the frame id, so the render thread observes the matching snapshot for the frame.</remarks>
-    internal void PublishFrame(SceneFrameSnapshot? scene)
+    internal void PublishFrame(FrameInputs inputs)
     {
+        ArgumentNullException.ThrowIfNull(inputs);
         CheckAvailable(CancellationToken.None);
 
         if (Volatile.Read(ref _ready) == 0)
@@ -100,7 +101,7 @@ internal sealed class RenderThread : EngineThread
                 "Frame ids must be consecutive from one."
             );
 
-        _publishedScene = scene;
+        _publishedInputs = inputs;
         Volatile.Write(ref _publishedFrameId, frameId);
     }
 
@@ -180,9 +181,11 @@ internal sealed class RenderThread : EngineThread
             }
 
             // one read-only snapshot per frame; Time.FrameIndex stays the only writer.
-            var scene = _publishedScene;
-            var frameContext = new FrameContext(_pipeline, frameId, scene);
+            var inputs = _publishedInputs
+                ?? throw new ArgumentNullException("Published frame has no inputs.");
+            var frameContext = new FrameContext(_pipeline, frameId, inputs);
 
+            _backend.PrepareAssets();
             _pipeline.RecordFrame(in frameContext);
             _backend.ExecuteFrame(in frameContext);
             _idleWait.Reset();

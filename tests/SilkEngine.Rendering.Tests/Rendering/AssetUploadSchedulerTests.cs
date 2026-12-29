@@ -12,13 +12,15 @@ public sealed class AssetUploadSchedulerTests
     public void Successful_upload_keeps_the_record_payload_for_a_later_reupload()
     {
         AssetGuid guid = new(Guid.NewGuid());
+        AssetHandle<IAsset> handle = new(guid);
+        var asset = new TestAsset(handle);
         var payload = new CountingPayload();
         var lease = new PayloadLease(payload);
-        var view = new AssetView(guid, new TestAsset(guid), lease, new AssetLifetime());
+        var view = new AssetView(handle, asset, lease, new AssetLifetime());
         var host = new TestHost(view);
         var uploader = new TestUploader();
         var scheduler = new AssetUploadScheduler(new object(), new IAssetUploader[] { uploader });
-        scheduler.AddPending(guid);
+        scheduler.AddPending(handle);
 
         try
         {
@@ -39,13 +41,15 @@ public sealed class AssetUploadSchedulerTests
     public void Throwing_upload_keeps_pending_pin_and_payload_for_the_next_frame()
     {
         AssetGuid guid = new(Guid.NewGuid());
+        AssetHandle<IAsset> handle = new(guid);
+        var asset = new TestAsset(handle);
         var payload = new CountingPayload();
         var lease = new PayloadLease(payload);
-        var view = new AssetView(guid, new TestAsset(guid), lease, new AssetLifetime());
+        var view = new AssetView(handle, asset, lease, new AssetLifetime());
         var host = new TestHost(view);
         var uploader = new TestUploader { ThrowOnUpload = true };
         var scheduler = new AssetUploadScheduler(new object(), new IAssetUploader[] { uploader });
-        scheduler.AddPending(guid);
+        scheduler.AddPending(handle);
 
         try
         {
@@ -92,32 +96,32 @@ public sealed class AssetUploadSchedulerTests
         internal List<IRuntimeBinding> Bindings { get; } = new();
         internal int DropPinCount { get; private set; }
 
-        bool IAssetUploadHost.TryGetView(AssetGuid assetId, out AssetView value)
+        bool IAssetUploadHost.TryGetView(AssetHandle assetHandle, out AssetView value)
         {
             value = view;
-            return assetId == view.Guid;
+            return assetHandle == view.Handle;
         }
 
-        bool IAssetUploadHost.IsBound(AssetGuid assetId) => false;
+        bool IAssetUploadHost.IsBound(AssetHandle assetHandle) => false;
 
-        void IAssetUploadHost.DropPin(AssetGuid assetId) => DropPinCount++;
+        void IAssetUploadHost.DropPin(AssetHandle assetHandle) => DropPinCount++;
 
         void IAssetUploadHost.CountDropped() { }
 
-        void IAssetUploadHost.AddUploadedBinding(AssetGuid assetId, IRuntimeBinding binding) =>
+        void IAssetUploadHost.AddUploadedBinding(AssetHandle assetHandle, IRuntimeBinding binding) =>
             Bindings.Add(binding);
 
         void IAssetUploadHost.ReportUploadFailure(
             IRenderDevice device,
-            AssetGuid assetId,
+            AssetHandle assetHandle,
             IAsset asset,
             IAssetUploader uploader
         ) { }
     }
 
-    private sealed class TestAsset(AssetGuid guid) : IAsset
+    private sealed class TestAsset(AssetHandle handle) : IAsset
     {
-        public AssetGuid Guid { get; } = guid;
+        public AssetHandle AssetHandle { get; } = handle;
     }
 
     private sealed class TestBinding : IRuntimeBinding

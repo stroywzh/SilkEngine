@@ -9,8 +9,8 @@ internal enum PrefabReferenceMode
     /// <summary>Editor source document: a project-relative prefab path, resolved during import.</summary>
     SourcePath = 0,
 
-    /// <summary>Runtime artifact: the prefab asset GUID.</summary>
-    Guid = 1,
+    /// <summary>Runtime artifact: the prefab asset handle text.</summary>
+    Handle = 1,
 }
 
 /// <summary>Single shared validation of scene and prefab documents.</summary>
@@ -231,7 +231,7 @@ internal static class SceneGraphValidator
             return;
         }
 
-        if (!AssetGuid.TryParse(placement.Prefab, out AssetGuid guid) || !guid.IsValid)
+        if (!AssetHandleCodec.TryParseReference(placement.Prefab, out _))
             throw invalid(
                 $"{subject} prefab placement {index} has an invalid prefab identity '{placement.Prefab}'."
             );

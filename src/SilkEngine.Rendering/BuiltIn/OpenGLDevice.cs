@@ -253,6 +253,75 @@ internal sealed unsafe class OpenGLDevice : IRenderDevice, IRenderSurface
         return new TextureHandle(record.ColorTexture);
     }
 
+    internal byte[] ReadRenderTargetPixels(RenderTargetHandle target)
+    {
+        if (!_renderTargets.TryGetValue(target.Id, out RenderTargetRecord record))
+            throw new ArgumentException("Unknown render target handle.", nameof(target));
+        int width = record.Width;
+        int height = record.Height;
+        int rowBytes = width * 4;
+        byte[] raw = new byte[rowBytes * height];
+        _gl.BindFramebuffer(FramebufferTarget.Framebuffer, record.Framebuffer);
+        _gl.PixelStore(PixelStoreParameter.PackAlignment, 1);
+        fixed (byte* pixels = raw)
+        {
+            _gl.ReadPixels(
+                0,
+                0,
+                (uint)width,
+                (uint)height,
+                (GLEnum)PixelFormat.Rgba,
+                (GLEnum)PixelType.UnsignedByte,
+                pixels
+            );
+        }
+        _gl.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
+        byte[] flipped = new byte[raw.Length];
+        for (int y = 0; y < height; y++)
+            System.Buffer.BlockCopy(raw, (height - 1 - y) * rowBytes, flipped, y * rowBytes, rowBytes);
+        return flipped;
+    }
+
+    internal byte[] ReadWindowPixels()
+    {
+        var size = _window.FramebufferSize;
+        int width = size.X;
+        int height = size.Y;
+        if (width <= 0 || height <= 0)
+            throw new InvalidOperationException("The window framebuffer has no pixels.");
+        int rowBytes = width * 4;
+        byte[] raw = new byte[rowBytes * height];
+        _gl.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
+        _gl.ReadBuffer(ReadBufferMode.Front);
+        try
+        {
+            _gl.PixelStore(PixelStoreParameter.PackAlignment, 1);
+            fixed (byte* pixels = raw)
+            {
+                _gl.ReadPixels(
+                    0,
+                    0,
+                    (uint)width,
+                    (uint)height,
+                    (GLEnum)PixelFormat.Rgba,
+                    (GLEnum)PixelType.UnsignedByte,
+                    pixels
+                );
+            }
+        }
+        finally
+        {
+            _gl.ReadBuffer(ReadBufferMode.Back);
+        }
+        byte[] flipped = new byte[raw.Length];
+        for (int y = 0; y < height; y++)
+            System.Buffer.BlockCopy(raw, (height - 1 - y) * rowBytes, flipped, y * rowBytes, rowBytes);
+        return flipped;
+    }
+
+    internal void ResizeWindow(int width, int height) =>
+        _window.Size = new Silk.NET.Maths.Vector2D<int>(width, height);
+
     public void BindRenderTarget(RenderTargetHandle target)
     {
         uint framebuffer;

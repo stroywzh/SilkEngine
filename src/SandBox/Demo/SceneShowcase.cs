@@ -10,6 +10,8 @@ internal static class SceneShowcase
 {
     private const string ScenePath = "Assets/Scenes/Showcase.scene";
 
+    internal static string? ScenePathOverride;
+
     private static SceneInstance? s_scene;
     private static bool s_stopped;
 
@@ -24,7 +26,7 @@ internal static class SceneShowcase
         }
 
         context.Post(static _ => StartOnMainThread(), null);
-        Log.Info($"Scene showcase scheduled for '{ScenePath}'.");
+        Log.Info($"Scene showcase scheduled for '{ScenePathOverride ?? ScenePath}'.");
     }
 
     /// <summary>Releases the scene on the main loop thread.</summary>
@@ -59,7 +61,7 @@ internal static class SceneShowcase
 
         try
         {
-            SceneInstance scene = Scene.Load(ScenePath);
+            SceneInstance scene = Scene.Load(ScenePathOverride ?? ScenePath);
             s_scene = scene;
             Log.Info($"Scene showcase: {scene.Entities.Count} entit(ies).");
         }

@@ -1,3 +1,5 @@
+using SilkEngine.Rendering.Assets;
+
 namespace SilkEngine.Rendering;
 
 /// <summary>Owns the device, its optional presentation surface and the command-buffer queue.</summary>
@@ -11,9 +13,15 @@ public interface IRenderBackend : IDisposable
 
     /// <summary>Gets the presentation surface, or <c>null</c> when rendering has no window.</summary>
     IRenderSurface? Surface { get; }
+    
+    /// <summary>Gets the asset table for rendering.</summary>
+    IRenderResourceTable Assets {get;}
 
     /// <summary>Initializes the backend and creates its device.</summary>
     void Initialize();
+
+    /// <summary>Consumes asset changes and advances uploads for the coming frame; called once before recording.</summary>
+    void PrepareAssets() { }
 
     /// <summary>Rents a writable command buffer.</summary>
     ICommandBuffer RentCommandBuffer();

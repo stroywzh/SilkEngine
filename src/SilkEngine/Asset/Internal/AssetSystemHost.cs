@@ -109,6 +109,10 @@ internal static class AssetSystemHost
         return LoadRecord<T>(Resolver.ResolveRecord(guid));
     }
 
+    /// <summary>Loads an asset by its runtime handle; the store retention keeps it alive until unloaded.</summary>
+    internal static T Load<T>(AssetHandle handle)
+        where T : IAsset => Load<T>(RequireGuid(handle));
+
     /// <summary>Queues an asynchronous load by project-relative logical path.</summary>
     internal static Task<T> LoadAsync<T>(
         string sourcePath,
@@ -136,6 +140,13 @@ internal static class AssetSystemHost
 
         return LoadRecordAsync<T>(Resolver.ResolveRecord(guid), cancellationToken);
     }
+
+    /// <summary>Queues an asynchronous load by runtime handle.</summary>
+    internal static Task<T> LoadAsync<T>(
+        AssetHandle handle,
+        CancellationToken cancellationToken = default
+    )
+        where T : IAsset => LoadAsync<T>(RequireGuid(handle), cancellationToken);
 
     private static T LoadRecord<T>(AssetTableRecord record)
         where T : IAsset
@@ -283,6 +294,20 @@ internal static class AssetSystemHost
         return false;
     }
 
+    /// <summary>Reads the currently published asset named by a runtime handle.</summary>
+    internal static bool TryGet<T>(AssetHandle handle, out T asset)
+        where T : IAsset
+    {
+        if (handle is not null && Store.TryGet(handle.Id, out AssetView view) && view.Asset is T typed)
+        {
+            asset = typed;
+            return true;
+        }
+
+        asset = default!;
+        return false;
+    }
+
     /// <summary>Releases the store retention for one asset; scene loading releases the scene document after
     /// instantiation.</summary>
     internal static bool Unload(AssetGuid guid)
@@ -312,6 +337,15 @@ internal static class AssetSystemHost
         return true;
     }
 
+    /// <summary>Releases the store retention for the asset named by a runtime handle.</summary>
+    internal static bool Unload(AssetHandle handle)
+    {
+        if (handle is null || !handle.Id.IsValid)
+            return false;
+
+        return Unload(handle.Id);
+    }
+
     /// <summary>Loads an asset by path and returns a caller ticket for it.</summary>
     internal static AssetHandle<T> LoadHandle<T>(string sourcePath)
         where T : IAsset
@@ -334,6 +368,10 @@ internal static class AssetSystemHost
         return AcquireTicket<T>(LoadRecord<T>(Resolver.ResolveRecord(guid)));
     }
 
+    /// <summary>Loads an asset by runtime handle and returns a caller ticket for it.</summary>
+    internal static AssetHandle<T> LoadHandle<T>(AssetHandle handle)
+        where T : IAsset => LoadHandle<T>(RequireGuid(handle));
+
     /// <summary>Loads an asset by identity and returns a caller ticket without a caller-type check.</summary>
     /// <remarks>Used by scene loading, which resolves the CLR type from the table record instead of a generic
     /// parameter.</remarks>
@@ -349,6 +387,10 @@ internal static class AssetSystemHost
         AssetLoadSource source = Resolver.ResolveSource(record);
         return AcquireTicket<IAsset>(LoadSyncCore<IAsset>(source, serializer));
     }
+
+    /// <summary>Loads an asset by runtime handle and returns a caller ticket without a caller-type check.</summary>
+    internal static AssetHandle<IAsset> LoadHandle(AssetHandle handle) =>
+        LoadHandle(RequireGuid(handle));
 
     /// <summary>Queues an async load by path and returns a caller ticket for the asset.</summary>
     internal static async Task<AssetHandle<T>> LoadHandleAsync<T>(
@@ -378,6 +420,19 @@ internal static class AssetSystemHost
         EnsureReady();
 
         T asset = await LoadRecordAsync<T>(Resolver.ResolveRecord(guid), cancellationToken)
+            .ConfigureAwait(false);
+        return AcquireTicket<T>(asset);
+    }
+
+    /// <summary>Queues an async load by runtime handle and returns a caller ticket for the asset.</summary>
+    internal static async Task<AssetHandle<T>> LoadHandleAsync<T>(
+        AssetHandle handle,
+        CancellationToken cancellationToken
+    )
+        where T : IAsset
+    {
+        AssetGuid id = RequireGuid(handle);
+        T asset = await LoadRecordAsync<T>(Resolver.ResolveRecord(id), cancellationToken)
             .ConfigureAwait(false);
         return AcquireTicket<T>(asset);
     }
@@ -456,6 +511,16 @@ internal static class AssetSystemHost
                 "The asset pipeline is stopping; new load requests are not accepted."
             );
         }
+    }
+
+    private static AssetGuid RequireGuid(AssetHandle handle)
+    {
+        ArgumentNullException.ThrowIfNull(handle);
+
+        if (!handle.IsValid || !handle.Id.IsValid)
+            throw new ArgumentException("Asset handle must be valid.", nameof(handle));
+
+        return handle.Id;
     }
 
     private static IAssetSerializer RequireSerializer<T>(AssetTypeId type)

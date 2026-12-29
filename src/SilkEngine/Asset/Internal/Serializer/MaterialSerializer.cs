@@ -4,8 +4,8 @@ using SilkEngine.Asset.Internal;
 
 namespace SilkEngine.Asset.Internal.Serializer;
 internal sealed record MaterialContent(
-    AssetRef<Shader> Shader,
-    AssetRef<Texture> MainTexture,
+    AssetHandle<Shader> Shader,
+    AssetHandle<Texture> MainTexture,
     Color BaseColor
 );
 
@@ -28,8 +28,10 @@ internal sealed class MaterialSerializer : AssetSerializerBase<MaterialContent, 
         );
         Color baseColor = ParseColor(data.BaseColor, source.ProjectPath);
 
-        var shaderRef = new AssetRef<Shader>(shader);
-        var textureRef = mainTexture.IsValid ? new AssetRef<Texture>(mainTexture) : default;
+        AssetHandle<Shader> shaderRef = AssetHandleCodec.CreateReference<Shader>(shader);
+        AssetHandle<Texture> textureRef = mainTexture.IsValid
+            ? AssetHandleCodec.CreateReference<Texture>(mainTexture)
+            : AssetHandle<Texture>.Invalid;
 
         return new MaterialContent(shaderRef, textureRef, baseColor);
     }

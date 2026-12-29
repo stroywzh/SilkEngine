@@ -26,17 +26,17 @@ internal static class PrefabInstantiator
     /// <summary>Instantiates one scene-declared prefab placement; the prefab asset is pinned in the scene's pin set.</summary>
     internal static PrefabInstantiation InstantiatePlaced(
         PrefabInstanceData placement,
-        Dictionary<AssetGuid, AssetHandle<IAsset>> pins
+        Dictionary<AssetHandle, AssetHandle<IAsset>> pins
     )
     {
-        if (!AssetGuid.TryParse(placement.Prefab, out AssetGuid prefabGuid) || !prefabGuid.IsValid)
+        if (!AssetHandleCodec.TryParseReference(placement.Prefab, out AssetHandle prefabHandle))
         {
             throw new InvalidDataException(
                 $"Prefab placement references an invalid prefab identity '{placement.Prefab}'."
             );
         }
 
-        Prefab prefab = PinPrefab(prefabGuid, pins);
+        Prefab prefab = PinPrefab(prefabHandle, pins);
         return InstantiateCore(
             prefab.Data,
             PositionOf(placement.Position, "prefab placement position"),
@@ -98,31 +98,31 @@ internal static class PrefabInstantiator
 
     // The prefab asset is pinned by the owning scene, shared by every placement of the same prefab.
     private static Prefab PinPrefab(
-        AssetGuid prefabGuid,
-        Dictionary<AssetGuid, AssetHandle<IAsset>> pins
+        AssetHandle prefabHandle,
+        Dictionary<AssetHandle, AssetHandle<IAsset>> pins
     )
     {
-        if (pins.TryGetValue(prefabGuid, out AssetHandle<IAsset>? existing))
+        if (pins.TryGetValue(prefabHandle, out AssetHandle<IAsset>? existing))
         {
             if (existing.Asset is Prefab existingPrefab)
                 return existingPrefab;
 
             throw new InvalidDataException(
-                $"Asset '{prefabGuid}' referenced as a prefab is a '{existing.Asset.GetType().Name}'."
+                $"Asset '{prefabHandle}' referenced as a prefab is a '{existing.Asset.GetType().Name}'."
             );
         }
 
-        AssetHandle<IAsset> pin = AssetSystemHost.LoadHandle(prefabGuid);
+        AssetHandle<IAsset> pin = AssetSystemHost.LoadHandle(prefabHandle);
         try
         {
             if (pin.Asset is not Prefab prefab)
             {
                 throw new InvalidDataException(
-                    $"Asset '{prefabGuid}' referenced as a prefab is a '{pin.Asset.GetType().Name}'."
+                    $"Asset '{prefabHandle}' referenced as a prefab is a '{pin.Asset.GetType().Name}'."
                 );
             }
 
-            pins.Add(prefabGuid, pin);
+            pins.Add(prefabHandle, pin);
             return prefab;
         }
         catch
@@ -163,7 +163,7 @@ internal static class PrefabInstantiator
         internal PrefabInstantiation(
             GameObject root,
             List<GameObject> entities,
-            Dictionary<AssetGuid, AssetHandle<IAsset>> pins
+            Dictionary<AssetHandle, AssetHandle<IAsset>> pins
         )
         {
             Root = root;
@@ -175,18 +175,18 @@ internal static class PrefabInstantiator
 
         internal List<GameObject> Entities { get; }
 
-        internal Dictionary<AssetGuid, AssetHandle<IAsset>> Pins { get; }
+        internal Dictionary<AssetHandle, AssetHandle<IAsset>> Pins { get; }
 
         /// <summary>Moves the entities and pins into the owning scene; duplicate pins are released.</summary>
         internal void MergeInto(
             List<GameObject> sceneEntities,
-            Dictionary<AssetGuid, AssetHandle<IAsset>> scenePins
+            Dictionary<AssetHandle, AssetHandle<IAsset>> scenePins
         )
         {
             sceneEntities.AddRange(Entities);
             Entities.Clear();
 
-            foreach (KeyValuePair<AssetGuid, AssetHandle<IAsset>> entry in Pins)
+            foreach (KeyValuePair<AssetHandle, AssetHandle<IAsset>> entry in Pins)
             {
                 if (scenePins.ContainsKey(entry.Key))
                     entry.Value.Dispose();

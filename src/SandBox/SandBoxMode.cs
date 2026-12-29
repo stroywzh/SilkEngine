@@ -21,6 +21,4 @@ internal enum SandBoxMode
     /// <summary>Explicit scene self-check suite, including the intentional failure sample.</summary>
     SceneChecks,
 
-    /// <summary>Legacy 2D carousel and mesh demo with the original texture/mesh preload.</summary>
-    Legacy2D,
 }

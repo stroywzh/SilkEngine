@@ -17,7 +17,7 @@ internal sealed class SceneSerializer : AssetSerializerBase<SceneData, SceneAsse
         SceneGraphValidator.ValidateScene(
             data,
             $"Scene '{source.ProjectPath}'",
-            PrefabReferenceMode.Guid,
+            PrefabReferenceMode.Handle,
             static message => new AssetLoadException(AssetLoadFailure.DeserializeFailed, message)
         );
 

@@ -15,9 +15,9 @@ namespace SilkEngine.Asset.Internal;
 internal sealed class AssetRecordStore
 {
     private readonly Dictionary<AssetGuid, Entry> _byGuid = new();
-    private readonly List<AssetGuid> _readyBuffer = new();
-    private readonly List<AssetGuid> _retentionReleasedBuffer = new();
-    private readonly List<AssetGuid> _removedBuffer = new();
+    private readonly List<AssetHandle> _readyBuffer = new();
+    private readonly List<AssetHandle> _retentionReleasedBuffer = new();
+    private readonly List<AssetHandle> _removedBuffer = new();
 
     // Owner-thread clock used by release windows; the asset pump advances it on every pass.
     private double _elapsedMs;
@@ -154,7 +154,7 @@ internal sealed class AssetRecordStore
             return false;
 
         entry.Retention.Dispose();
-        _retentionReleasedBuffer.Add(entry.Guid);
+        _retentionReleasedBuffer.Add(entry.Handle);
         _dirty = true;
 
         if (entry.Lifetime.TotalCount == 0)
@@ -260,7 +260,7 @@ internal sealed class AssetRecordStore
         foreach (Entry entry in _byGuid.Values)
         {
             snapshot[entry.Guid] = new AssetView(
-                entry.Guid,
+                entry.Handle,
                 entry.Asset,
                 entry.Payload,
                 entry.Lifetime
@@ -270,19 +270,19 @@ internal sealed class AssetRecordStore
         // Readers observe the new view before either queue announces it.
         Volatile.Write(ref _snapshot, snapshot);
 
-        foreach (AssetGuid ready in _readyBuffer)
+        foreach (AssetHandle ready in _readyBuffer)
         {
             AssetNotificationStore.Ready.Enqueue(ready);
         }
         _readyBuffer.Clear();
 
-        foreach (AssetGuid retentionReleased in _retentionReleasedBuffer)
+        foreach (AssetHandle retentionReleased in _retentionReleasedBuffer)
         {
             AssetNotificationStore.RetentionReleased.Enqueue(retentionReleased);
         }
         _retentionReleasedBuffer.Clear();
 
-        foreach (AssetGuid removed in _removedBuffer)
+        foreach (AssetHandle removed in _removedBuffer)
         {
             AssetNotificationStore.Removed.Enqueue(removed);
         }
@@ -347,7 +347,7 @@ internal sealed class AssetRecordStore
     // Publishes the identity so consumers can (re)acquire it after registration or a revival.
     private void AnnounceReady(Entry entry)
     {
-        _readyBuffer.Add(entry.Guid);
+        _readyBuffer.Add(entry.Handle);
         _dirty = true;
     }
 
@@ -365,7 +365,7 @@ internal sealed class AssetRecordStore
 
         _byGuid.Remove(entry.Guid);
         _payloadDisposals.Add(entry.Payload);
-        _removedBuffer.Add(entry.Guid);
+        _removedBuffer.Add(entry.Handle);
         _dirty = true;
         CancelDeferred(entry);
     }
@@ -381,6 +381,7 @@ internal sealed class AssetRecordStore
         )
         {
             Guid = guid;
+            Handle = new AssetIdentityHandle(guid);
             Asset = asset;
             Payload = payload;
             Lifetime = lifetime;
@@ -388,6 +389,8 @@ internal sealed class AssetRecordStore
         }
 
         internal AssetGuid Guid { get; }
+
+        internal AssetHandle Handle { get; }
 
         internal IAsset Asset { get; }
 

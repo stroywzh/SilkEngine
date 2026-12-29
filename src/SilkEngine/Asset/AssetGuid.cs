@@ -1,7 +1,7 @@
 namespace SilkEngine.Asset;
 
 /// <summary>Persistent asset identity stored in the source sidecar; survives re-imports and library rebuilds.</summary>
-public readonly record struct AssetGuid(Guid Value)
+internal readonly record struct AssetGuid(Guid Value)
 {
     /// <summary>No identity.</summary>
     public static AssetGuid Invalid => default;

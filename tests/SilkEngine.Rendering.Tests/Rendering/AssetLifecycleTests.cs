@@ -23,7 +23,8 @@ public sealed class AssetLifecycleTests
     [Fact]
     public void Unload_of_an_unknown_asset_does_not_report_success_from_another_thread()
     {
-        Assert.False(global::SilkEngine.Assets.Unload(new AssetGuid(Guid.NewGuid())));
+        var handle = new AssetHandle<IAsset>(new AssetGuid(Guid.NewGuid()));
+        Assert.False(global::SilkEngine.Assets.Unload(handle));
     }
 
     [Fact]

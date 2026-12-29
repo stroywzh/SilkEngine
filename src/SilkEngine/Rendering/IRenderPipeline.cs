@@ -9,6 +9,9 @@ public interface IRenderPipeline : IDisposable
     /// <summary>Initializes once using an already initialized backend owned by the host.</summary>
     void Initialize(IRenderBackend backend);
 
+    /// <summary>Declares frame inputs this pipeline consumes; runs during startup before capture starts.</summary>
+    void DeclareInputs(FrameInputRegistration inputs) { }
+
     /// <summary>Updates a non-negative drawable size; a zero dimension skips the resize hook.</summary>
     void Resize(int width, int height);
 

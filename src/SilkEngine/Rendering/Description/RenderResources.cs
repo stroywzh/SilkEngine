@@ -84,9 +84,27 @@ public readonly struct ShaderDesc
 {
     /// <summary>Creates a shader description.</summary>
     public ShaderDesc(string vertexSource, string fragmentSource)
+        : this(vertexSource, fragmentSource, default, "main", "main", string.Empty, string.Empty)
+    { }
+
+    /// <summary>Creates a shader description with backend-specific artifacts and interface metadata.</summary>
+    public ShaderDesc(
+        string vertexSource,
+        string fragmentSource,
+        ReadOnlyMemory<byte> vulkanSpirV,
+        string vertexEntry = "main",
+        string fragmentEntry = "main",
+        string layoutId = "",
+        string artifactFingerprint = ""
+    )
     {
         VertexSource = vertexSource;
         FragmentSource = fragmentSource;
+        VulkanSpirV = vulkanSpirV;
+        VertexEntry = vertexEntry;
+        FragmentEntry = fragmentEntry;
+        LayoutId = layoutId;
+        ArtifactFingerprint = artifactFingerprint;
     }
 
     /// <summary>Vertex-stage source.</summary>
@@ -94,6 +112,21 @@ public readonly struct ShaderDesc
 
     /// <summary>Fragment-stage source.</summary>
     public string FragmentSource { get; }
+
+    /// <summary>Prebuilt Vulkan SPIR-V module; empty when the shader has no Vulkan artifact.</summary>
+    public ReadOnlyMemory<byte> VulkanSpirV { get; }
+
+    /// <summary>Vertex entry point name.</summary>
+    public string VertexEntry { get; }
+
+    /// <summary>Fragment entry point name.</summary>
+    public string FragmentEntry { get; }
+
+    /// <summary>Logical interface layout identifier.</summary>
+    public string LayoutId { get; }
+
+    /// <summary>Fingerprint of the imported artifacts.</summary>
+    public string ArtifactFingerprint { get; }
 }
 
 /// <summary>Creation parameters of <see cref="IRenderDevice.CreatePipelineState"/>.</summary>
@@ -110,7 +143,9 @@ public readonly struct PipelineStateDesc
         bool depthTest = false,
         bool depthWrite = false,
         BlendMode blend = BlendMode.None,
-        ReadOnlyMemory<ConstantBlockDesc> constantBlocks = default
+        ReadOnlyMemory<ConstantBlockDesc> constantBlocks = default,
+        VertexLayout vertexLayout = VertexLayout.None,
+        RenderTargetHandle target = default
     )
     {
         Shader = shader;
@@ -120,6 +155,8 @@ public readonly struct PipelineStateDesc
         DepthWrite = depthWrite;
         Blend = blend;
         ConstantBlocks = constantBlocks;
+        VertexLayout = vertexLayout;
+        Target = target;
     }
 
     /// <summary>Linked shader program to use.</summary>
@@ -142,6 +179,12 @@ public readonly struct PipelineStateDesc
 
     /// <summary>Uniform blocks the shader declares; empty when the program reads no constants.</summary>
     public ReadOnlyMemory<ConstantBlockDesc> ConstantBlocks { get; }
+
+    /// <summary>Interleaved vertex buffer layout expected by the vertex stage.</summary>
+    public VertexLayout VertexLayout { get; }
+
+    /// <summary>Offscreen target the pipeline records to; zero selects the window target.</summary>
+    public RenderTargetHandle Target { get; }
 }
 
 /// <summary>Uniform block a shader declares, together with the binding point it is bound to.</summary>

@@ -13,8 +13,8 @@ public sealed class Material : AssetBase
     /// <summary>Creates a material bound to its store-issued handle.</summary>
     internal Material(
         AssetHandle handle,
-        AssetRef<Shader> shader,
-        AssetRef<Texture> mainTexture,
+        AssetHandle<Shader> shader,
+        AssetHandle<Texture> mainTexture,
         Color baseColor
     )
         : base(handle)
@@ -25,10 +25,10 @@ public sealed class Material : AssetBase
     }
 
     /// <summary>Shader asset used by this material.</summary>
-    public AssetRef<Shader> Shader { get; }
+    public AssetHandle<Shader> Shader { get; }
 
     /// <summary>Main texture; invalid when the material is untextured.</summary>
-    public AssetRef<Texture> MainTexture { get; }
+    public AssetHandle<Texture> MainTexture { get; }
 
     /// <summary>RGBA base color tint of this material.</summary>
     public Color BaseColor { get; }

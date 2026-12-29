@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "assetType": "material",
+  "source": "ParityCorners.material",
+  "sourceHash": "sha256:366ac3ab60c4e0ac594fb35c434ce4126bf92fa4d7d8a144da8ce2e92e883508",
+  "guid": "990b7e395a63464a83f42af2585099f5",
+  "importer": "material",
+  "importerVersion": 1,
+  "artifact": {
+    "hash": "sha256:deb270a2054fd7e39e74550e2ef74f75dc114f9445ba480230ac18af7f7bed31",
+    "length": 116
+  },
+  "shaderPath": "Assets/Shaders/TexturedTriangle.yshader",
+  "shaderGuid": "7ab8b9a76ea745b7bb9cd7537d717baf",
+  "mainTexturePath": "Assets/ParityCorners.png",
+  "mainTextureGuid": "056ae4b8569b4fec931802ac3198e560"
+}

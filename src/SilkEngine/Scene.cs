@@ -50,13 +50,13 @@ public static class Scene
     /// <exception cref="InvalidOperationException">Called from a thread other than the main loop thread.</exception>
     /// <exception cref="AssetLoadException">The table has no entry for the identity or the artifact is unreadable.</exception>
     /// <exception cref="InvalidDataException">The scene document is inconsistent.</exception>
-    public static SceneInstance Load(AssetGuid guid)
+    public static SceneInstance Load(AssetHandle handle)
     {
-        if (!guid.IsValid)
-            throw new ArgumentException("Asset guid must be valid.", nameof(guid));
+        if (handle is null || !handle.IsValid)
+            throw new ArgumentException("Asset handle must be valid.", nameof(handle));
 
         RequireMainThread(nameof(Load));
-        return LoadAndInstantiate(Assets.Load<SceneAsset>(guid));
+        return LoadAndInstantiate(Assets.Load<SceneAsset>(handle));
     }
 
     /// <summary>Loads a scene without blocking and instantiates it on the main loop thread.</summary>
@@ -76,18 +76,18 @@ public static class Scene
     }
 
     /// <summary>Loads the scene with the given identity without blocking and instantiates it on the main loop thread.</summary>
-    /// <param name="guid">Identity of the scene asset.</param>
+    /// <param name="handle">Handle of the scene asset.</param>
     /// <returns>A task completed with the new instance, or faulted with the load/instantiation error; the decoded
     /// scene document is released after instantiation.</returns>
     /// <exception cref="InvalidOperationException">The main loop is not running, so its context is unavailable.</exception>
-    public static async Task<SceneInstance> LoadAsync(AssetGuid guid)
+    public static async Task<SceneInstance> LoadAsync(AssetHandle handle)
     {
-        if (!guid.IsValid)
-            throw new ArgumentException("Asset guid must be valid.", nameof(guid));
+        if (handle is null || !handle.IsValid)
+            throw new ArgumentException("Asset handle must be valid.", nameof(handle));
 
         RequireMainThreadContext();
 
-        SceneAsset scene = await Assets.LoadAsync<SceneAsset>(guid);
+        SceneAsset scene = await Assets.LoadAsync<SceneAsset>(handle);
         return await LoadAndInstantiateAsync(scene);
     }
 
@@ -198,15 +198,15 @@ public static class Scene
     /// <exception cref="InvalidOperationException">Called from a thread other than the main loop thread.</exception>
     /// <exception cref="AssetLoadException">The table has no entry for the identity or the artifact is unreadable.</exception>
     /// <exception cref="InvalidDataException">The prefab object graph is inconsistent.</exception>
-    public static GameObject InstantiatePrefab(AssetGuid guid, Vector3 position)
+    public static GameObject InstantiatePrefab(AssetHandle handle, Vector3 position)
     {
-        if (!guid.IsValid)
-            throw new ArgumentException("Asset guid must be valid.", nameof(guid));
+        if (handle is null || !handle.IsValid)
+            throw new ArgumentException("Asset handle must be valid.", nameof(handle));
 
         RequireMainThread(nameof(InstantiatePrefab));
         ComponentTypeRegistry.RegisterDefaults();
 
-        Prefab prefab = Assets.Load<Prefab>(guid);
+        Prefab prefab = Assets.Load<Prefab>(handle);
         try
         {
             return PrefabInstantiator.InstantiateDetached(prefab.Data, position);

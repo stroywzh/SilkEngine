@@ -8,6 +8,9 @@ public enum VertexLayout : byte
 
     /// <summary>Position, normal and texture coordinate (eight floats, 32 B) per vertex.</summary>
     Position3Normal3UV2 = 1,
+
+    /// <summary>No vertex buffer input; the vertex stage generates its own positions.</summary>
+    None = 2,
 }
 
 /// <summary>Stride bytes of the built-in interleaved vertex layouts.</summary>

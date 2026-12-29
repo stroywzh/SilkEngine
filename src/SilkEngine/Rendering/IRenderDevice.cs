@@ -3,6 +3,9 @@ namespace SilkEngine.Rendering;
 /// <summary>The rendering device: owns graphics resources and executes recorded commands.</summary>
 public interface IRenderDevice : IDisposable
 {
+    /// <summary>True when this device requires prebuilt SPIR-V shader artifacts instead of GLSL source.</summary>
+    bool RequiresSpirVShaders => false;
+
     /// <summary>Blocks until the device has finished its queued work (best effort).</summary>
     void WaitIdle();
 

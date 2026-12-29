@@ -1,4 +1,4 @@
-
+using SilkEngine.Rendering.Assets;
 
 namespace SilkEngine.Rendering;
 
@@ -18,11 +18,13 @@ public abstract class RenderBackendBase : RenderLifecycleBase, IRenderBackend
     private BackendState _state;
     private IRenderDevice? _device;
     private IRenderSurface? _surface;
+    private readonly IRenderResourceTable _assets;
     private bool _inCallback;
 
-    protected RenderBackendBase()
+    protected RenderBackendBase(IRenderResourceTable assets)
     {
         _queue = new CommandQueue(this);
+        _assets = assets ?? throw new ArgumentNullException("Can not Initialize with null RenderResourceTable");
     }
 
     /// <inheritdoc />
@@ -30,6 +32,11 @@ public abstract class RenderBackendBase : RenderLifecycleBase, IRenderBackend
 
     /// <inheritdoc />
     public IRenderSurface? Surface => _surface;
+    /// <inheritdoc />
+    public IRenderResourceTable Assets => _assets;
+
+    /// <inheritdoc />
+    public virtual void PrepareAssets() { }
 
     /// <summary>Gets the device, throwing when the backend is not initialized.</summary>
     protected IRenderDevice RequireDevice() => _device ?? throw new ObjectDisposedException(Name);
@@ -153,7 +160,8 @@ public abstract class RenderBackendBase : RenderLifecycleBase, IRenderBackend
     /// Gets the presentation surface created with the device; the default reuses the device when it
     /// implements <see cref="IRenderSurface"/>.
     /// </summary>
-    protected virtual IRenderSurface? CreateSurface(IRenderDevice device) => device as IRenderSurface;
+    protected virtual IRenderSurface? CreateSurface(IRenderDevice device) =>
+        device as IRenderSurface;
 
     /// <summary>
     /// Dispatches one recorded command through this assembly's command table.

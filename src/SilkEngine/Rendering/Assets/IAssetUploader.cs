@@ -13,6 +13,9 @@ internal enum AssetUploadResult : byte
 
     /// <summary>The asset data cannot be uploaded; the table records the failure and keeps the fallback.</summary>
     Failed = 1,
+
+    /// <summary>The asset is not applicable to this backend; the table drops it without counting a failure.</summary>
+    Skipped = 2,
 }
 
 /// <summary>One upload attempt's view of the asset record and the device.</summary>
@@ -48,7 +51,7 @@ internal readonly struct AssetUploadContext
         where T : class, IAssetPayload => _view.Payload.TryBorrow<T>(out payload);
 }
 
-/// <summary>Turns one ready asset id into a device binding; called on the render thread.</summary>
+/// <summary>Turns one ready asset handle into a device binding; called on the render thread.</summary>
 /// <remarks>Engine-internal: the context supplies the record and payload. Return
 /// <see cref="AssetUploadResult.Failed"/> for unusable data; device contract failures must propagate.</remarks>
 internal interface IAssetUploader
@@ -66,25 +69,25 @@ internal interface IAssetUploader
 /// <summary>Render-side effects an upload run applies to the owning binding table.</summary>
 internal interface IAssetUploadHost
 {
-    /// <summary>Attempts to read the asset record for <paramref name="assetId"/>.</summary>
-    internal bool TryGetView(AssetGuid assetId, out AssetView view);
+    /// <summary>Attempts to read the asset record for <paramref name="assetHandle"/>.</summary>
+    internal bool TryGetView(AssetHandle assetHandle, out AssetView view);
 
-    /// <summary>True when <paramref name="assetId"/> already has a live binding.</summary>
-    bool IsBound(AssetGuid assetId);
+    /// <summary>True when <paramref name="assetHandle"/> already has a live binding.</summary>
+    bool IsBound(AssetHandle assetHandle);
 
-    /// <summary>Releases the render pin for <paramref name="assetId"/>.</summary>
-    void DropPin(AssetGuid assetId);
+    /// <summary>Releases the render pin for <paramref name="assetHandle"/>.</summary>
+    void DropPin(AssetHandle assetHandle);
 
     /// <summary>Counts one pending id discarded because its asset or view was unavailable.</summary>
     void CountDropped();
 
     /// <summary>Installs an uploaded binding owned by the table.</summary>
-    void AddUploadedBinding(AssetGuid assetId, IRuntimeBinding binding);
+    void AddUploadedBinding(AssetHandle assetHandle, IRuntimeBinding binding);
 
     /// <summary>Records one failed upload attempt and applies the table's fallback policy.</summary>
     internal void ReportUploadFailure(
         IRenderDevice device,
-        AssetGuid assetId,
+        AssetHandle assetHandle,
         IAsset asset,
         IAssetUploader uploader
     );

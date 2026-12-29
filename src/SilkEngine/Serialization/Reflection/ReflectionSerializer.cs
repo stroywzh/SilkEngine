@@ -14,7 +14,7 @@ namespace SilkEngine.Serialization.Reflection;
 /// <remarks>
 /// <para>Fields are discovered once per type and cached: public instance fields and non-public fields marked with
 /// <see cref="SerializeFieldAttribute"/>; <see cref="NonSerializedAttribute"/> and readonly fields are excluded.</para>
-/// <para>Scalars, enums, <see cref="Guid"/>, <see cref="AssetGuid"/>, math value types, arrays, <see cref="List{T}"/>
+/// <para>Scalars, enums, <see cref="Guid"/>, <see cref="AssetHandle"/>, math value types, arrays, <see cref="List{T}"/>
 /// and <see cref="Dictionary{TKey,TValue}"/> of string keys are written inline. Nested objects are created by the
 /// reader and then filled, so a type reached that way needs a public parameterless constructor. Object graphs are
 /// protected against cycles and excessive nesting; malformed documents raise <see cref="InvalidDataException"/> with
@@ -25,7 +25,6 @@ public sealed class ReflectionSerializer
     private const int MaxDepth = 64;
 
     private static readonly ConcurrentDictionary<Type, FieldPlan[]> s_fields = new();
-    private static readonly ConcurrentDictionary<Type, ConstructorInfo> s_assetRefConstructors = new();
 
     /// <summary>Writes the serializable fields of <paramref name="instance"/> as a JSON object.</summary>
     /// <exception cref="InvalidDataException">A field contains a cycle, a non-finite number, or an unsupported type,
@@ -113,11 +112,8 @@ public sealed class ReflectionSerializer
         if (type == typeof(Guid))
             return JsonValue.Create(((Guid)value).ToString("D"));
 
-        if (type == typeof(AssetGuid))
-            return WriteAsset((AssetGuid)value, context);
-
-        if (value is IAssetRef assetRef)
-            return WriteAsset(assetRef.AssetId, context);
+        if (value is AssetHandle assetHandle)
+            return WriteAsset(assetHandle, context);
 
         if (value is GameObject gameObject)
             return WriteEntity(gameObject, context, path);
@@ -176,10 +172,10 @@ public sealed class ReflectionSerializer
         return json;
     }
 
-    private static JsonObject WriteAsset(AssetGuid assetId, SerializationContext context)
+    private static JsonObject WriteAsset(AssetHandle handle, SerializationContext context)
     {
-        context.CollectAssetReference(assetId);
-        return new JsonObject { ["asset"] = JsonValue.Create(assetId.ToString()) };
+        context.CollectAssetReference(handle);
+        return new JsonObject { ["asset"] = JsonValue.Create(AssetHandleCodec.Format(handle)) };
     }
 
     private static JsonArray WriteArray(
@@ -319,6 +315,9 @@ public sealed class ReflectionSerializer
 
         if (node is null)
         {
+            if (typeof(AssetHandle).IsAssignableFrom(declaredType))
+                throw Error(path, $"null is not valid for '{declaredType.Name}'");
+
             if (declaredType.IsValueType)
                 throw Error(path, $"null is not valid for '{declaredType.Name}'");
 
@@ -362,25 +361,9 @@ public sealed class ReflectionSerializer
             return guid;
         }
 
-        if (declaredType == typeof(AssetGuid))
-            return ReadAssetGuid(node, context, path);
-
-        if (typeof(IAssetRef).IsAssignableFrom(declaredType))
+        if (typeof(AssetHandle).IsAssignableFrom(declaredType))
         {
-            if (declaredType.IsInterface)
-                throw Error(path, "IAssetRef fields must use AssetRef<T>");
-
-            AssetGuid assetId = ReadAssetGuid(node, context, path);
-            ConstructorInfo constructor = s_assetRefConstructors.GetOrAdd(
-                declaredType,
-                static type =>
-                    type.GetConstructor(new[] { typeof(AssetGuid) })
-                    ?? throw new NotSupportedException(
-                        $"Asset reference type '{type.Name}' needs a public (AssetGuid) constructor."
-                    )
-            );
-
-            return constructor.Invoke(new object[] { assetId });
+            return ReadAssetHandle(node, declaredType, context, path);
         }
 
         if (declaredType == typeof(GameObject))
@@ -539,8 +522,9 @@ public sealed class ReflectionSerializer
         return ReadInt32(entityNode, $"{path}.entity");
     }
 
-    private static AssetGuid ReadAssetGuid(
+    private static AssetHandle ReadAssetHandle(
         JsonNode node,
+        Type declaredType,
         SerializationContext context,
         string path
     )
@@ -550,11 +534,11 @@ public sealed class ReflectionSerializer
             throw Error(path, "asset reference is missing 'asset'");
 
         string text = ReadString(assetNode, $"{path}.asset");
-        if (!AssetGuid.TryParse(text, out AssetGuid assetId) || !assetId.IsValid)
+        if (!AssetHandleCodec.TryParseReference(declaredType, text, out AssetHandle handle))
             throw Error($"{path}.asset", $"'{text}' is not an asset GUID");
 
-        context.CollectAssetReference(assetId);
-        return assetId;
+        context.CollectAssetReference(handle);
+        return handle;
     }
 
     private static Array ReadArray(

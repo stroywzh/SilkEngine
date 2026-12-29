@@ -4,6 +4,8 @@ namespace SilkEngine.Asset;
 public enum TextureFormat : byte
 {
     RGBA32 = 1,
+    /// <summary>Half-precision floating-point RGBA, used for linear HDR rendering.</summary>
+    RGBA16F = 2,
     // Future: BC7, ASTC_4x4, ...
 }
 

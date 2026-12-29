@@ -13,13 +13,13 @@ namespace SilkEngine;
 public sealed class SceneInstance
 {
     private readonly List<GameObject> _entities;
-    private readonly Dictionary<AssetGuid, AssetHandle<IAsset>> _pins;
+    private readonly Dictionary<AssetHandle, AssetHandle<IAsset>> _pins;
     private int _isActive = 1;
     private int _disposed;
 
     internal SceneInstance(
         List<GameObject> entities,
-        Dictionary<AssetGuid, AssetHandle<IAsset>> pins
+        Dictionary<AssetHandle, AssetHandle<IAsset>> pins
     )
     {
         _entities = entities;

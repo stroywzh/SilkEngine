@@ -1,0 +1,5 @@
+{
+  "shader": "Assets/Shaders/TexturedTriangle.yshader",
+  "baseColor": [1, 1, 1, 1],
+  "mainTexture": "Assets/ParityCorners.png"
+}

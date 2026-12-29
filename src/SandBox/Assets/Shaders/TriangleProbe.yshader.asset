@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "assetType": "shader",
+  "source": "TriangleProbe.yshader",
+  "sourceHash": "sha256:8440a54ef8d72b014ac1549c523f5a5eb3f49ea768290e2c2a3316967296b6ff",
+  "guid": "ff202c4ca5874113ab1d32cb255b3296",
+  "importer": "yotsuba",
+  "importerVersion": 1,
+  "artifact": {
+    "hash": "sha256:56bdfb1e1330922b5c79dfce0d08a46b6f9cf40846f24c83b06f494a91b1c4a4",
+    "length": 3490
+  }
+}

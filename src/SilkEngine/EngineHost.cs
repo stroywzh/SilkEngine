@@ -25,6 +25,9 @@ public sealed class EngineOptions
 
     /// <summary>Rendering pipeline to start with; when omitted the current <see cref="Application.RenderPipeline"/> is used.</summary>
     public IRenderPipeline? RenderPipeline { get; init; }
+
+    // /// <summary>Registers project-owned frame input sources before the pipeline's requirements are checked.</summary>
+    // public Action<FrameInputRegistration>? ConfigureFrameInputs { get; init; }
 }
 
 /// <summary>Starts the engine, waits for the asset table to load, and stops it when disposed.</summary>
@@ -57,6 +60,13 @@ public static class EngineHost
 
         Application.RenderBackend = backend;
         Application.RenderPipeline = pipeline;
+
+        var frameInputs = new FrameInputLayout();
+        var registration = new FrameInputRegistration(frameInputs);
+        // options.ConfigureFrameInputs?.Invoke(registration);
+        Scenes.SceneRenderCollector.Register(frameInputs);
+        pipeline.DeclareInputs(registration);
+        Application.FrameInputLayout = frameInputs;
 
         string? libraryPath = options.LibraryPath;
         Application.AssetSetting.LibraryPath = libraryPath;

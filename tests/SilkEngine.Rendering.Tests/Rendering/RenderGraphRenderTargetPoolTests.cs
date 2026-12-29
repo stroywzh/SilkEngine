@@ -55,15 +55,21 @@ public sealed class RenderGraphRenderTargetPoolTests
         {
             pool.BeginFrame(plan, 64, 48);
             RenderTargetHandle first = pool.GetRenderTarget(TargetKey);
+            TextureHandle firstTexture = pool.GetTexture(TargetKey);
 
             pool.BeginFrame(plan, 80, 60);
             RenderTargetHandle second = pool.GetRenderTarget(TargetKey);
+            TextureHandle secondTexture = pool.GetTexture(TargetKey);
 
             Assert.NotEqual(first, second);
+            Assert.NotEqual(firstTexture, secondTexture);
             Assert.Equal(2, device.Created.Count);
             Assert.Equal(new[] { first }, device.Destroyed);
             Assert.Equal(80, device.Created[1].Width);
             Assert.Equal(60, device.Created[1].Height);
+
+            pool.Dispose();
+            Assert.Equal(new[] { first, second }, device.Destroyed);
         }
         finally
         {

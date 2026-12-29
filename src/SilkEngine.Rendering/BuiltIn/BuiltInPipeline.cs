@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using SilkEngine.Asset;
 using SilkEngine.Rendering.Assets;
 
 namespace SilkEngine.Rendering.BuiltIn;
@@ -9,100 +11,75 @@ internal static class BuiltInRenderTargets
     internal const uint Window = 0;
 }
 
+internal sealed class BuiltInFrameState
+{
+    internal int Width;
+    internal int Height;
+    internal RenderTargetHandle SceneTarget;
+}
+
+internal sealed record BuiltInPassServices(IRenderDevice Device, IRenderResourceTable Assets);
+
 /// <summary>
-/// Built-in scene pipeline: draws the captured mesh instances with the snapshot's camera. A material whose shader
-/// program is ready uses the material shader, and the default material or an unready material falls back to the
-/// built-in unlit program. A frame without a scene snapshot only clears to the scene clear color; the legacy 2D
-/// demo lives in <see cref="LegacyDemoPipeline"/> and is not initialized here.
+/// Built-in scene pipeline: owns pass orchestration and frame graph execution. Passes own their resources and record
+/// their own work; a frame without a valid camera still clears and presents.
 /// </summary>
 public sealed class BuiltInPipeline : RenderPipelineBase
 {
-    // Shared white texture for material shaders drawn without a resolvable main texture (untextured or not ready).
-    private static readonly byte[] WhitePixel = [0xFF, 0xFF, 0xFF, 0xFF];
-    // Display-space color; converted to linear before clearing the linear scene target.
-    private static readonly Color SceneClearColor = new(0.10f, 0.12f, 0.16f, 1f);
-
-    private int _width;
-    private int _height;
-    private bool _fullViewport;
-    private UnlitMeshProgram? _unlitMesh;
-    private SrgbPresentProgram? _presentProgram;
-    private TextureHandle _whiteTexture;
-    private bool _whiteTextureReady;
-    private bool _reportedMissingCamera;
-    private readonly RenderAssetBindingTable _bindings = BuiltInRenderAssets.CreateBindingTable();
+    private readonly BuiltInFrameState _frame = new();
+    private IRenderResourceTable _bindings = null!;
     private RenderGraphRenderTargetPool? _graphTargets;
     private readonly Action<RenderPipelineBuilder>? _configurePasses;
     private CompiledPassPlan? _passPlan;
 
-    // Reused every frame so collecting and sorting do not allocate.
-    private readonly List<SceneDrawEntry> _sceneDraws = new();
-
-    // One scene draw to record: the render item supplies the sort key, the index points into the frame snapshot.
-    private struct SceneDrawEntry
-    {
-        internal RenderItem Item;
-        internal int DrawIndex;
-    }
+    internal Action<IRenderDevice, RenderTargetHandle, int, int, ulong>? AfterRecord;
 
     public override string Name => "Built-In Pipeline";
 
-    /// <summary>Creates the built-in pipeline; <paramref name="configurePasses"/> runs once during initialization after the default passes are registered and may add passes, replace or move registered passes, or remove optional passes. The default passes are required and cannot be removed.</summary>
+    /// <summary>Creates the built-in pipeline; <paramref name="configurePasses"/> runs once during initialization and may edit optional passes.</summary>
     public BuiltInPipeline(Action<RenderPipelineBuilder>? configurePasses = null) =>
         _configurePasses = configurePasses;
 
-    // Resources are resolved through the table; the pipeline holds no asset objects.
-    private IRenderResourceTable Table => _bindings;
+    /// <inheritdoc />
+    public void DeclareInputs(FrameInputRegistration inputs)
+    {
+        ArgumentNullException.ThrowIfNull(inputs);
+        inputs.Require<CameraCandidate>(Name);
+        inputs.Require<MeshFrameRecord>(Name);
+        inputs.Require<MaterialFrameRecord>(Name);
+    }
 
     protected override void OnInitializeCore()
     {
         IRenderDevice device =
             Backend.Device
             ?? throw new InvalidOperationException($"{Name}: the backend has no device.");
-
-        _unlitMesh = UnlitMeshProgram.Create(device);
-        _presentProgram = SrgbPresentProgram.Create(device);
-        _whiteTexture = device.CreateTexture(1, 1, WhitePixel);
-        _whiteTextureReady = true;
+        _bindings =
+            Backend.Assets
+            ?? throw new InvalidOperationException($"{Name}: backend has no asset bindings.");
         _graphTargets = new RenderGraphRenderTargetPool(device);
+        var services = new BuiltInPassServices(device, _bindings);
 
         var builder = new RenderPipelineBuilder();
-        builder.AddPass(BuiltInPassIds.Clear, 100, new ClearPass(this));
-        builder.AddPass(BuiltInPassIds.Opaque, 3000, new OpaquePass(this));
-        builder.AddPass(BuiltInPassIds.Present, 10000, new PresentPass(this));
+        builder.AddPass(BuiltInPassIds.Clear, 100, new ClearPass(_frame));
+        builder.AddPass(BuiltInPassIds.Opaque, 3000, new OpaquePass(services, _frame));
+        builder.AddPass(BuiltInPassIds.Present, 10000, new PresentPass(services, _frame));
         _configurePasses?.Invoke(builder);
         _passPlan = builder.Build();
     }
 
     protected override void OnDisposeCore()
     {
-        if (Backend.Device is not { } device)
-            return;
-
-        _bindings.Dispose(device);
-        _presentProgram?.Dispose();
-        _presentProgram = null;
+        _passPlan?.Dispose();
+        _passPlan = null;
         _graphTargets?.Dispose();
         _graphTargets = null;
-
-        if (_unlitMesh is not null)
-        {
-            _unlitMesh.Dispose();
-            _unlitMesh = null;
-        }
-
-        if (_whiteTextureReady)
-        {
-            _whiteTextureReady = false;
-            device.DestroyTexture(_whiteTexture);
-        }
     }
 
     protected override void OnResize(int width, int height)
     {
-        _width = width;
-        _height = height;
-        _fullViewport = false; // Size changed; the previous full-screen viewport no longer matches the framebuffer.
+        _frame.Width = width;
+        _frame.Height = height;
 
         if (Application.LogSetting.EnableRenderLog)
         {
@@ -112,184 +89,27 @@ public sealed class BuiltInPipeline : RenderPipelineBase
 
     protected override void RecordCommands(ICommandBuffer commands, FrameContext context)
     {
-        CompiledPassPlan plan = _passPlan
-            ?? throw new InvalidOperationException($"{Name} has no compiled pass plan.");
-        if (_width <= 0 || _height <= 0)
+        CompiledPassPlan plan =
+            _passPlan ?? throw new InvalidOperationException($"{Name} has no compiled pass plan.");
+        if (_frame.Width <= 0 || _frame.Height <= 0)
             return;
         RenderGraphRenderTargetPool graphTargets =
             _graphTargets
             ?? throw new InvalidOperationException($"{Name} has no graph target pool.");
-        graphTargets.BeginFrame(plan, _width, _height);
-        _bindings.Drain(Device);
+        graphTargets.BeginFrame(plan, _frame.Width, _frame.Height);
         plan.Record(in context, commands, _bindings, graphTargets);
-    }
-
-    private void RecordClear(RenderPassContext context)
-    {
-        ICommandBuffer commands = context.Commands;
-        EnsureFullViewport(commands);
-        RenderTargetHandle target = context.GetRenderTarget(BuiltInGraphResources.SceneTarget);
-        var clearColor = new ClearColorCommand(
-            target,
-            ColorSpaceConversion.SrgbToLinear(SceneClearColor)
-        );
-        commands.Record(in clearColor);
-    }
-
-    private void RecordOpaque(RenderPassContext context)
-    {
-        FrameContext frame = context.Frame;
-        if (frame.Scene is { } scene)
-        {
-            RenderTargetHandle target = context.GetRenderTarget(
-                BuiltInGraphResources.SceneTarget
-            );
-            RecordScene(context.Commands, in scene, in frame, target);
-        }
-    }
-
-    // Scene path: the snapshot is the only source of camera and draw items; meshes without a live binding are skipped.
-    private void RecordScene(
-        ICommandBuffer commands,
-        in SceneFrameSnapshot scene,
-        in FrameContext context,
-        RenderTargetHandle target
-    )
-    {
-        if (_unlitMesh is null || _width <= 0 || _height <= 0)
-            return;
-
-        ReadOnlySpan<SceneMeshDraw> draws = scene.Draws.Span;
-        if (draws.Length == 0)
-            return;
-
-        SceneCameraSnapshot camera = scene.Camera;
-        if (!camera.IsValid)
-        {
-            if (!_reportedMissingCamera)
-            {
-                _reportedMissingCamera = true;
-                Log.Warning(
-                    $"{Name}: {draws.Length} mesh draw(s) in the scene snapshot have no valid camera and are skipped."
-                );
-            }
-
-            return;
-        }
-
-        _reportedMissingCamera = false;
-
-        float aspect = (float)_width / _height;
-        Float4x4 projection = Float4x4.Perspective(
-            EngineMath.Deg2Rad * camera.FieldOfViewDegrees,
-            aspect,
-            camera.NearPlane,
-            camera.FarPlane
-        );
-        Float4x4 viewProjection = camera.View * projection;
-
-        BuildSceneDraws(draws, in camera);
-
-        _unlitMesh.BeginFrame(commands, context.FrameIndex, in viewProjection);
-        try
-        {
-            // Start the 3D pass from the far plane.
-            var clearDepth = new ClearDepthCommand(target, 1f);
-            commands.Record(in clearDepth);
-
-            for (int i = 0; i < _sceneDraws.Count; i++)
-            {
-                int drawIndex = _sceneDraws[i].DrawIndex;
-                SceneMeshDraw draw = draws[drawIndex];
-
-                // A mesh whose binding is not uploaded yet is skipped until a later frame.
-                if (!Table.TryGetBinding<IMeshBinding>(draw.Mesh, out IMeshBinding mesh))
-                    continue;
-
-                RecordMeshDraw(_unlitMesh, commands, mesh, in draw);
-            }
-        }
-        finally
-        {
-            _unlitMesh.EndFrame();
-        }
-    }
-
-    // Material resolution: a valid material with a live shader binding draws through the material shader with its
-    // base color as tint; the built-in default material, or a material whose shader is not ready (pending or failed),
-    // draws through the built-in unlit program. A missing main texture binding uses the shared white texture.
-    private void RecordMeshDraw(
-        UnlitMeshProgram program,
-        ICommandBuffer commands,
-        IMeshBinding mesh,
-        in SceneMeshDraw draw
-    )
-    {
-        SceneMaterialSnapshot material = draw.Material;
-        Color tint = ColorSpaceConversion.SrgbToLinear(material.BaseColor);
         if (
-            material.IsValid
-            && Table.TryGetBinding<IShaderBinding>(material.Shader, out IShaderBinding shader)
+            AfterRecord is not null
+            && _frame.SceneTarget.Id != 0
+            && Backend.Device is { } device
         )
-        {
-            TextureHandle texture = _whiteTexture;
-            if (
-                material.MainTexture.IsValid
-                && Table.TryGetBinding<ITextureBinding>(
-                    material.MainTexture,
-                    out ITextureBinding textureBinding
-                )
-            )
-                texture = textureBinding.Handle;
-
-            program.RecordMaterialDraw(
-                commands,
-                mesh,
-                draw.World,
-                tint,
-                shader.PipelineState,
-                texture
-            );
-            return;
-        }
-
-        program.RecordDraw(commands, mesh, draw.World, tint);
+            AfterRecord(device, _frame.SceneTarget, _frame.Width, _frame.Height, context.FrameIndex);
     }
 
-    // Opaque items sorted by the packed render-item key. Scene draws resolve their material from the snapshot
-    // (material shader when ready, otherwise the built-in unlit program), so no MaterialHandle is available for
-    // the sort key and it stays at its default (id 0); the mesh handle is not part of the sort key.
-    private void BuildSceneDraws(ReadOnlySpan<SceneMeshDraw> draws, in SceneCameraSnapshot camera)
+    private sealed class ClearPass(BuiltInFrameState frame) : IRenderPass
     {
-        _sceneDraws.Clear();
-        float depthRange = camera.FarPlane - camera.NearPlane;
+        private static readonly Color SceneClearColor = new(0.10f, 0.12f, 0.16f, 1f);
 
-        for (int i = 0; i < draws.Length; i++)
-        {
-            SceneMeshDraw draw = draws[i];
-            Vector3 worldOrigin = draw.World.TransformPoint(Vector3.Zero);
-            float viewDepth = camera.View.TransformPoint(worldOrigin).Z;
-            float depth01 = EngineMath.Clamp01((viewDepth - camera.NearPlane) / depthRange);
-
-            _sceneDraws.Add(
-                new SceneDrawEntry
-                {
-                    Item = RenderItem.Opaque(
-                        (ushort)RenderQueueGroup.Geometry,
-                        depth01,
-                        default,
-                        default
-                    ),
-                    DrawIndex = i,
-                }
-            );
-        }
-
-        _sceneDraws.Sort(static (left, right) => left.Item.CompareTo(right.Item));
-    }
-
-    private sealed class ClearPass(BuiltInPipeline owner) : IRenderPass
-    {
         public void Configure(PassConfigurationBuilder builder)
         {
             builder.CreateTransient(
@@ -299,11 +119,42 @@ public sealed class BuiltInPipeline : RenderPipelineBase
             builder.Write(BuiltInGraphResources.SceneTarget, GraphLoadAction.Clear);
         }
 
-        public void Execute(RenderPassContext context) => owner.RecordClear(context);
+        public void Execute(RenderPassContext context)
+        {
+            ICommandBuffer commands = context.Commands;
+            var viewport = new SetViewportCommand(0, 0, frame.Width, frame.Height);
+            commands.Record(in viewport);
+            RenderTargetHandle target = context.GetRenderTarget(BuiltInGraphResources.SceneTarget);
+            frame.SceneTarget = target;
+            var clearColor = new ClearColorCommand(
+                target,
+                ColorSpaceConversion.SrgbToLinear(SceneClearColor)
+            );
+            commands.Record(in clearColor);
+        }
     }
 
-    private sealed class OpaquePass(BuiltInPipeline owner) : IRenderPass
+    private sealed class OpaquePass(
+        BuiltInPassServices services,
+        BuiltInFrameState frame
+    ) : IRenderPass, IDisposable
     {
+        private static readonly byte[] WhitePixel = [0xFF, 0xFF, 0xFF, 0xFF];
+        private readonly List<SceneDrawEntry> _sceneDraws = new();
+        private readonly List<BufferHandle> _cameraBuffers = new();
+        private readonly List<BufferHandle> _drawBuffers = new();
+        private readonly HashSet<ShaderHandle> _reportedMissingShaders = new();
+        private TextureHandle _whiteTexture;
+        private bool _whiteTextureReady;
+        private bool _reportedMissingCamera;
+        private bool _loggedFirstDraw;
+
+        private struct SceneDrawEntry
+        {
+            internal RenderItem Item;
+            internal int DrawIndex;
+        }
+
         public void Configure(PassConfigurationBuilder builder) =>
             builder.ReadWrite(
                 BuiltInGraphResources.SceneTarget,
@@ -311,42 +162,238 @@ public sealed class BuiltInPipeline : RenderPipelineBase
                 GraphLoadAction.Load
             );
 
-        public void Execute(RenderPassContext context) => owner.RecordOpaque(context);
-    }
+        public void Execute(RenderPassContext context)
+        {
+            ICommandBuffer commands = context.Commands;
+            RenderTargetHandle target = context.GetRenderTarget(BuiltInGraphResources.SceneTarget);
+            if (frame.Width <= 0 || frame.Height <= 0)
+                return;
 
-    private void RecordPresent(RenderPassContext context)
-    {
-        ICommandBuffer commands = context.Commands;
-        var bindTarget = new BindRenderTargetCommand(
-            new RenderTargetHandle(BuiltInRenderTargets.Window)
-        );
-        commands.Record(in bindTarget);
-        var viewport = new SetViewportCommand(0, 0, _width, _height);
-        commands.Record(in viewport);
-        SrgbPresentProgram program =
-            _presentProgram
-            ?? throw new InvalidOperationException($"{Name} has no present program.");
-        program.Record(commands, context.GetTexture(BuiltInGraphResources.SceneTarget));
-    }
+            FrameInputs inputs = context.Frame.Inputs;
+            ReadOnlySpan<MeshFrameRecord> draws = inputs.Read<MeshFrameRecord>();
+            if (draws.Length == 0)
+                return;
 
-    private sealed class PresentPass(BuiltInPipeline owner) : IRenderPass
-    {
-        public void Configure(PassConfigurationBuilder builder) =>
-            builder.Read(
-                BuiltInGraphResources.SceneTarget,
-                BuiltInGraphResources.SceneTargetDescription
+            ReadOnlySpan<CameraCandidate> cameras = inputs.Read<CameraCandidate>();
+            int cameraIndex = ForwardCameraSelection.Select(cameras);
+            if (cameraIndex < 0)
+            {
+                if (!_reportedMissingCamera)
+                {
+                    _reportedMissingCamera = true;
+                    Log.Warning(
+                        $"Built-In Pipeline: {draws.Length} mesh draw(s) have no valid camera and are skipped."
+                    );
+                }
+                return;
+            }
+
+            _reportedMissingCamera = false;
+            CameraCandidate camera = cameras[cameraIndex];
+            float aspect = (float)frame.Width / frame.Height;
+            Float4x4 projection = Float4x4.Perspective(
+                EngineMath.Deg2Rad * camera.VerticalFovDegrees,
+                aspect,
+                camera.Near,
+                camera.Far
             );
+            Float4x4 viewProjection = camera.View * projection;
 
-        public void Execute(RenderPassContext context) => owner.RecordPresent(context);
+            var materials = new Dictionary<AssetHandle, MaterialFrameRecord>();
+            ReadOnlySpan<MaterialFrameRecord> materialRecords = inputs.Read<MaterialFrameRecord>();
+            for (int i = 0; i < materialRecords.Length; i++)
+            {
+                materials.TryAdd(materialRecords[i].Material, materialRecords[i]);
+            }
+
+            BuildSceneDraws(draws, in camera);
+            if (!_loggedFirstDraw)
+            {
+                _loggedFirstDraw = true;
+                Log.Info(
+                    $"Built-In Opaque: {draws.Length} mesh input(s), camera #{cameraIndex}, {_sceneDraws.Count} sorted draw(s)."
+                );
+            }
+            var clearDepth = new ClearDepthCommand(target, 1f);
+            commands.Record(in clearDepth);
+
+            for (int slot = 0; slot < _sceneDraws.Count; slot++)
+            {
+                MeshFrameRecord draw = draws[_sceneDraws[slot].DrawIndex];
+                if (!services.Assets.TryGetBinding<IMeshResource>(draw.Mesh, out IMeshResource mesh))
+                    continue;
+
+                if (
+                    !draw.Material.IsValid
+                    || !materials.TryGetValue(draw.Material, out MaterialFrameRecord material)
+                )
+                    continue;
+                if (
+                    !services.Assets.TryGetBinding<IShaderResource>(
+                        material.Shader,
+                        out IShaderResource shaderBinding
+                    )
+                )
+                    continue;
+
+                ShaderHandle shaderHandle = shaderBinding.Handle;
+                if (shaderHandle.Id == 0)
+                {
+                    if (_reportedMissingShaders.Add(shaderHandle))
+                        Log.Warning(
+                            $"Built-In Opaque: material {material.Material} resolved to an invalid shader handle; mesh draws are skipped."
+                        );
+                    continue;
+                }
+
+                TextureHandle texture = EnsureWhiteTexture();
+                if (
+                    material.MainTexture.IsValid
+                    && services.Assets.TryGetBinding<ITextureResource>(
+                        material.MainTexture,
+                        out ITextureResource textureBinding
+                    )
+                )
+                    texture = textureBinding.Handle;
+
+                Color tint = ColorSpaceConversion.SrgbToLinear(material.BaseColor);
+                var cameraConstants = new CameraFrameConstants(viewProjection);
+                byte[] cameraBytes = new byte[CameraFrameConstants.SizeBytes];
+                MemoryMarshal.Write(cameraBytes, in cameraConstants);
+                BufferHandle cameraBuffer = EnsureBuffer(_cameraBuffers, slot, cameraBytes.Length);
+                services.Device.UpdateBuffer(cameraBuffer, cameraBytes);
+                var drawConstants = new MeshDrawConstants(draw.World, tint);
+                byte[] drawBytes = new byte[MeshDrawConstants.SizeBytes];
+                MemoryMarshal.Write(drawBytes, in drawConstants);
+                BufferHandle drawBuffer = EnsureBuffer(_drawBuffers, slot, drawBytes.Length);
+                services.Device.UpdateBuffer(drawBuffer, drawBytes);
+
+                var pipeline = new SetPipelineStateCommand(
+                    shaderBinding.GetPipelineState(services.Device, target)
+                );
+                commands.Record(in pipeline);
+                var vertex = new BindVertexBufferCommand(
+                    mesh.VertexBuffer,
+                    (uint)mesh.VertexStride,
+                    VertexLayout.Position3Normal3UV2
+                );
+                commands.Record(in vertex);
+                var index = new BindIndexBufferCommand(mesh.IndexBuffer, mesh.IndexFormat);
+                commands.Record(in index);
+                var cameraCommand = new SetConstantBufferCommand(
+                    cameraBuffer,
+                    0,
+                    CameraFrameConstants.SizeBytes,
+                    ShaderConstantBindings.Frame
+                );
+                commands.Record(in cameraCommand);
+                var drawCommand = new SetConstantBufferCommand(
+                    drawBuffer,
+                    0,
+                    MeshDrawConstants.SizeBytes,
+                    ShaderConstantBindings.Draw
+                );
+                commands.Record(in drawCommand);
+                var textureCommand = new BindTextureCommand(texture, 0);
+                commands.Record(in textureCommand);
+                var indexed = new DrawIndexedCommand(mesh.IndexCount, 0, 0);
+                commands.Record(in indexed);
+            }
+        }
+
+        private void BuildSceneDraws(ReadOnlySpan<MeshFrameRecord> draws, in CameraCandidate camera)
+        {
+            _sceneDraws.Clear();
+            float depthRange = camera.Far - camera.Near;
+            for (int i = 0; i < draws.Length; i++)
+            {
+                Vector3 worldOrigin = draws[i].World.TransformPoint(Vector3.Zero);
+                float viewDepth = camera.View.TransformPoint(worldOrigin).Z;
+                float depth01 = EngineMath.Clamp01((viewDepth - camera.Near) / depthRange);
+                _sceneDraws.Add(
+                    new SceneDrawEntry
+                    {
+                        Item = RenderItem.Opaque(
+                            (ushort)RenderQueueGroup.Geometry,
+                            depth01,
+                            default,
+                            default
+                        ),
+                        DrawIndex = i,
+                    }
+                );
+            }
+            _sceneDraws.Sort(static (left, right) => left.Item.CompareTo(right.Item));
+        }
+
+        private BufferHandle EnsureBuffer(List<BufferHandle> buffers, int index, int size)
+        {
+            while (buffers.Count <= index)
+            {
+                buffers.Add(services.Device.CreateBuffer(new BufferDesc(size, BufferUsage.Uniform)));
+            }
+            return buffers[index];
+        }
+
+        private TextureHandle EnsureWhiteTexture()
+        {
+            if (!_whiteTextureReady)
+            {
+                _whiteTexture = services.Device.CreateTexture(1, 1, WhitePixel);
+                _whiteTextureReady = true;
+            }
+            return _whiteTexture;
+        }
+
+        public void Dispose()
+        {
+            foreach (BufferHandle buffer in _drawBuffers)
+            {
+                services.Device.DestroyBuffer(buffer);
+            }
+            _drawBuffers.Clear();
+            foreach (BufferHandle buffer in _cameraBuffers)
+            {
+                services.Device.DestroyBuffer(buffer);
+            }
+            _cameraBuffers.Clear();
+            if (_whiteTextureReady)
+            {
+                _whiteTextureReady = false;
+                services.Device.DestroyTexture(_whiteTexture);
+            }
+            _reportedMissingShaders.Clear();
+        }
     }
 
-    private void EnsureFullViewport(ICommandBuffer commands)
+    private sealed class PresentPass(BuiltInPassServices services, BuiltInFrameState frame)
+        : IRenderPass,
+            IDisposable
     {
-        if (_fullViewport || _width <= 0 || _height <= 0)
-            return;
+        private GraphResourceKey _source;
+        private SrgbPresentProgram? _program;
 
-        var command = new SetViewportCommand(0, 0, _width, _height);
-        commands.Record(in command);
-        _fullViewport = true;
+        public void Configure(PassConfigurationBuilder builder) =>
+            _source = builder.ReadLatestColor();
+
+        public void Execute(RenderPassContext context)
+        {
+            ICommandBuffer commands = context.Commands;
+            var bindTarget = new BindRenderTargetCommand(
+                new RenderTargetHandle(BuiltInRenderTargets.Window)
+            );
+            commands.Record(in bindTarget);
+            var viewport = new SetViewportCommand(0, 0, frame.Width, frame.Height);
+            commands.Record(in viewport);
+            SrgbPresentProgram program =
+                _program ??= SrgbPresentProgram.Create(services.Device);
+            program.Record(commands, context.GetTexture(_source));
+        }
+
+        public void Dispose()
+        {
+            _program?.Dispose();
+            _program = null;
+        }
     }
 }

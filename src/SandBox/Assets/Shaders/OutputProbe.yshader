@@ -1,0 +1,50 @@
+using YotsubaShader.GlslSyntax;
+using YotsubaShader.GlslSyntax.Resources;
+using YotsubaShader.GlslSyntax.Resources.Types;
+using YotsubaShader.GlslSyntax.Types;
+using YotsubaShader.Language;
+using static YotsubaShader.GlslSyntax.Methods.Intrinsic;
+using static YotsubaShader.GlslSyntax.Methods.Math;
+
+public struct VertexInput { [location(0)] public vec2 Position; }
+public struct VertexOutput
+{
+    [gl_Position] public vec4 Position;
+    [location(0)] public vec2 Uv;
+}
+public struct PixelInput { [location(0)] public vec2 Uv; }
+public struct OutputParams { public vec4 Tint; }
+
+public class OutputProbe
+{
+    [uniform, layout(0, 0)]
+    public OutputParams Params;
+
+    [layout(0, 1)]
+    public sampler2D SceneColor;
+
+    [ShaderStage(Stage.Vertex)]
+    public VertexOutput Vertex(VertexInput input)
+    {
+        VertexOutput output;
+        output.Position = new vec4(input.Position, 0f, 1f);
+        output.Uv = input.Position * 0.5f + new vec2(0.5f);
+        return output;
+    }
+
+    [ShaderStage(Stage.Fragment)]
+    [return: location(0)]
+    public vec4 Fragment(PixelInput input)
+    {
+        vec4 sampled = texture(SceneColor, input.Uv);
+        vec3 linear = new vec3(
+            sampled.X * Params.Tint.X,
+            sampled.Y * Params.Tint.Y,
+            sampled.Z * Params.Tint.Z
+        );
+        vec3 low = linear * 12.92f;
+        vec3 high = pow(linear, new vec3(1f / 2.4f)) * 1.055f - new vec3(0.055f);
+        vec3 encoded = mix(low, high, step(new vec3(0.0031308f), linear));
+        return new vec4(encoded.X, encoded.Y, encoded.Z, 1f);
+    }
+}

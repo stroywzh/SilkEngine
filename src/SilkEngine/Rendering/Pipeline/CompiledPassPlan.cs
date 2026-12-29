@@ -3,7 +3,7 @@ using SilkEngine.Rendering.Assets;
 namespace SilkEngine.Rendering;
 
 /// <summary>Executable plan that records the configured passes in order for one frame.</summary>
-public sealed class CompiledPassPlan
+public sealed class CompiledPassPlan : IDisposable
 {
     private readonly PassEntry<IRenderPass>[] _passes;
     private readonly FrameParameters _parameters;
@@ -18,6 +18,18 @@ public sealed class CompiledPassPlan
     }
 
     internal RenderGraphPlan GraphPlan => _graphPlan;
+
+    /// <summary>Releases resources owned by disposable passes in reverse execution order.</summary>
+    public void Dispose()
+    {
+        for (int i = _passes.Length - 1; i >= 0; i--)
+        {
+            if (_passes[i].Value is IDisposable disposable)
+            {
+                disposable.Dispose();
+            }
+        }
+    }
 
     /// <summary>Records one frame: clears frame parameters, executes passes in order, and invalidates graph handles when done.</summary>
     public void Record(

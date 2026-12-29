@@ -1,5 +1,6 @@
 using SilkEngine.Rendering;
 using SilkEngine.Rendering.BuiltIn;
+using SilkEngine.Asset;
 using Xunit;
 
 using SilkEngine.Rendering.Assets;
@@ -8,6 +9,10 @@ namespace SilkEngine.Rendering.Tests.Rendering;
 
 public sealed class PassExecutionTests
 {
+    private static BuiltInPipeline CreateBuiltInPipeline(
+        Action<RenderPipelineBuilder>? configure = null
+    ) => new(configure);
+
     private sealed class ProbePass : IRenderPass
     {
         private readonly string _name;
@@ -76,7 +81,7 @@ public sealed class PassExecutionTests
     public void BuiltIn_default_passes_clear_once_per_frame_without_a_scene()
     {
         var backend = new RecordingBackend();
-        var pipeline = new BuiltInPipeline();
+        var pipeline = CreateBuiltInPipeline();
         pipeline.Initialize(backend);
         try
         {
@@ -97,6 +102,7 @@ public sealed class PassExecutionTests
                     (int)RenderCommandKind.SetViewport,
                     (int)RenderCommandKind.SetPipeline,
                     (int)RenderCommandKind.BindVertexBuffer,
+                    (int)RenderCommandKind.SetConstantBuffer,
                     (int)RenderCommandKind.BindTexture,
                     (int)RenderCommandKind.Draw,
                 },
@@ -104,11 +110,13 @@ public sealed class PassExecutionTests
             Assert.Equal(
                 new[]
                 {
+                    (int)RenderCommandKind.SetViewport,
                     (int)RenderCommandKind.ClearColor,
                     (int)RenderCommandKind.BindRenderTarget,
                     (int)RenderCommandKind.SetViewport,
                     (int)RenderCommandKind.SetPipeline,
                     (int)RenderCommandKind.BindVertexBuffer,
+                    (int)RenderCommandKind.SetConstantBuffer,
                     (int)RenderCommandKind.BindTexture,
                     (int)RenderCommandKind.Draw,
                 },
@@ -126,7 +134,7 @@ public sealed class PassExecutionTests
         var backend = new RecordingBackend();
         bool clearSlotOccupied = false;
         bool opaqueSlotOccupied = false;
-        var pipeline = new BuiltInPipeline(builder =>
+        var pipeline = CreateBuiltInPipeline(builder =>
         {
             clearSlotOccupied = Rejects(() =>
                 builder.AddPass(new RenderPassId("probe", "clear-slot"), 100, new MarkerPass(901)));
@@ -152,6 +160,7 @@ public sealed class PassExecutionTests
                     (int)RenderCommandKind.SetViewport,
                     (int)RenderCommandKind.SetPipeline,
                     (int)RenderCommandKind.BindVertexBuffer,
+                    (int)RenderCommandKind.SetConstantBuffer,
                     (int)RenderCommandKind.BindTexture,
                     (int)RenderCommandKind.Draw,
                 },
@@ -167,7 +176,7 @@ public sealed class PassExecutionTests
     public void BuiltIn_configure_can_replace_a_default_pass_at_its_original_slot()
     {
         var backend = new RecordingBackend();
-        var pipeline = new BuiltInPipeline(builder =>
+        var pipeline = CreateBuiltInPipeline(builder =>
         {
             builder.ReplacePass(BuiltInPassIds.Opaque, new MarkerPass(202));
             builder.AddPass(new RenderPassId("probe", "after-opaque"), 3500, new MarkerPass(203));
@@ -189,6 +198,7 @@ public sealed class PassExecutionTests
                     (int)RenderCommandKind.SetViewport,
                     (int)RenderCommandKind.SetPipeline,
                     (int)RenderCommandKind.BindVertexBuffer,
+                    (int)RenderCommandKind.SetConstantBuffer,
                     (int)RenderCommandKind.BindTexture,
                     (int)RenderCommandKind.Draw,
                 },
@@ -204,7 +214,7 @@ public sealed class PassExecutionTests
     public void BuiltIn_configure_can_move_a_default_pass()
     {
         var backend = new RecordingBackend();
-        var pipeline = new BuiltInPipeline(builder =>
+        var pipeline = CreateBuiltInPipeline(builder =>
         {
             builder.AddPass(new RenderPassId("probe", "first"), 50, new MarkerPass(201));
             builder.MovePass(BuiltInPassIds.Clear, 75);
@@ -225,6 +235,7 @@ public sealed class PassExecutionTests
                     (int)RenderCommandKind.SetViewport,
                     (int)RenderCommandKind.SetPipeline,
                     (int)RenderCommandKind.BindVertexBuffer,
+                    (int)RenderCommandKind.SetConstantBuffer,
                     (int)RenderCommandKind.BindTexture,
                     (int)RenderCommandKind.Draw,
                 },
@@ -240,7 +251,7 @@ public sealed class PassExecutionTests
     public void BuiltIn_configure_can_move_and_replace_the_opaque_pass()
     {
         var backend = new RecordingBackend();
-        var pipeline = new BuiltInPipeline(builder =>
+        var pipeline = CreateBuiltInPipeline(builder =>
         {
             builder.MovePass(BuiltInPassIds.Opaque, 150);
             builder.ReplacePass(BuiltInPassIds.Opaque, new MarkerPass(202));
@@ -263,6 +274,7 @@ public sealed class PassExecutionTests
                     (int)RenderCommandKind.SetViewport,
                     (int)RenderCommandKind.SetPipeline,
                     (int)RenderCommandKind.BindVertexBuffer,
+                    (int)RenderCommandKind.SetConstantBuffer,
                     (int)RenderCommandKind.BindTexture,
                     (int)RenderCommandKind.Draw,
                 },
@@ -294,6 +306,13 @@ public sealed class PassExecutionTests
             context.Commands.Record(commandId, ReadOnlySpan<byte>.Empty);
     }
 
+    private sealed class DisposableProbePass(List<string> trace, string name) : IRenderPass, IDisposable
+    {
+        public void Configure(PassConfigurationBuilder builder) { }
+        public void Execute(RenderPassContext context) { }
+        public void Dispose() => trace.Add(name);
+    }
+
     private sealed class RecordingCommandBuffer : ICommandBuffer
     {
         public int CommandsCount => 0;
@@ -306,7 +325,7 @@ public sealed class PassExecutionTests
         internal static readonly EmptyBindings Instance = new();
         public bool TryGetBinding<T>(RenderHandle handle, out T binding) where T : class, IRuntimeBinding
         { binding = null!; return false; }
-        public bool TryGetBinding<T>(SilkEngine.Asset.AssetGuid assetId, out T binding) where T : class, IRuntimeBinding
+        public bool TryGetBinding<T>(AssetHandle assetHandle, out T binding) where T : class, IRuntimeBinding
         { binding = null!; return false; }
         public bool IsValid(RenderHandle handle) => false;
         public int BoundCount => 0;
@@ -330,11 +349,13 @@ public sealed class PassExecutionTests
 
         internal int RentCount { get; private set; }
         internal int RecycleCount { get; private set; }
+        internal TestDevice Target => _device;
         internal List<CapturingCommandBuffer> Submitted { get; } = new();
 
         public string Name => "Recording backend";
         public IRenderDevice? Device => _device;
         public IRenderSurface? Surface => null;
+        public IRenderResourceTable Assets => EmptyBindings.Instance;
         public void Initialize() { }
 
         public ICommandBuffer RentCommandBuffer()
@@ -347,6 +368,92 @@ public sealed class PassExecutionTests
         public void Submit(ICommandBuffer buffer) => Submitted.Add((CapturingCommandBuffer)buffer);
         public void ExecuteFrame(in FrameContext context) => throw new NotSupportedException();
         public void Dispose() { }
+    }
+
+    [Fact]
+    public void Replacing_opaque_does_not_create_its_program_or_texture()
+    {
+        var backend = new RecordingBackend();
+        var pipeline = CreateBuiltInPipeline(builder =>
+            builder.ReplacePass(BuiltInPassIds.Opaque, new MarkerPass((int)RenderCommandKind.Draw))
+        );
+        pipeline.Initialize(backend);
+        try
+        {
+            pipeline.Resize(64, 48);
+            var channels = new Dictionary<Type, Array>
+            {
+                [typeof(CameraCandidate)] = new[]
+                {
+                    new CameraCandidate(
+                        Float4x4.Identity,
+                        60f,
+                        0.1f,
+                        100f,
+                        0
+                    ),
+                },
+                [typeof(MeshFrameRecord)] = new[]
+                {
+                    new MeshFrameRecord(
+                        AssetHandle<Mesh>.Invalid,
+                        AssetHandle<Material>.Invalid,
+                        Float4x4.Identity
+                    ),
+                },
+                [typeof(MaterialFrameRecord)] = Array.Empty<MaterialFrameRecord>(),
+            };
+            var frame = new FrameContext(
+                pipeline,
+                1,
+                new FrameInputs(channels)
+            );
+
+            pipeline.RecordFrame(in frame);
+
+            Assert.Equal(1, backend.Target.ShaderCreations);
+            Assert.Equal(0, backend.Target.TextureCreations);
+        }
+        finally
+        {
+            pipeline.Dispose();
+        }
+    }
+
+    [Fact]
+    public void Replacing_present_does_not_create_the_present_program()
+    {
+        var backend = new RecordingBackend();
+        var pipeline = CreateBuiltInPipeline(builder =>
+            builder.ReplacePass(BuiltInPassIds.Present, new MarkerPass((int)RenderCommandKind.Draw))
+        );
+        pipeline.Initialize(backend);
+        try
+        {
+            pipeline.Resize(64, 48);
+            pipeline.RecordFrame(new FrameContext(pipeline, 1, null));
+            Assert.Equal(0, backend.Target.ShaderCreations);
+            Assert.Equal(0, backend.Target.TextureCreations);
+            Assert.Single(backend.Submitted);
+        }
+        finally
+        {
+            pipeline.Dispose();
+        }
+    }
+
+    [Fact]
+    public void Pass_resources_are_disposed_in_reverse_execution_order()
+    {
+        var trace = new List<string>();
+        var builder = new RenderPipelineBuilder();
+        builder.AddPass(new RenderPassId("probe", "first"), 100, new DisposableProbePass(trace, "first"));
+        builder.AddPass(new RenderPassId("probe", "second"), 200, new DisposableProbePass(trace, "second"));
+        CompiledPassPlan plan = builder.Build();
+
+        plan.Dispose();
+
+        Assert.Equal(new[] { "second", "first" }, trace);
     }
 
 }

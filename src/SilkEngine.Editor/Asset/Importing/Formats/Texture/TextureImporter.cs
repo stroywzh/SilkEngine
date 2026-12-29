@@ -19,7 +19,7 @@ internal static class TextureImporter
 
     /// <summary>Imports the source PNG using the project layout for the artifact store.</summary>
     public static AssetImportResult Import(string sourcePath, ProjectLayout layout) =>
-        Import(sourcePath, new TextureImportSettings(), layout, force: false);
+        Import(sourcePath, layout, force: false);
 
     /// <summary>Imports the source PNG with explicit settings.</summary>
     public static AssetImportResult Import(string sourcePath, TextureImportSettings settings) =>
@@ -27,21 +27,18 @@ internal static class TextureImporter
 
     /// <summary>Imports the source PNG with the default settings; <paramref name="force"/> skips the up-to-date check.</summary>
     public static AssetImportResult Import(string sourcePath, ProjectLayout layout, bool force) =>
-        Import(sourcePath, new TextureImportSettings(), layout, force);
+        Import(sourcePath, null, layout, force);
 
     /// <summary>Imports the source PNG with explicit settings and project layout.</summary>
     public static AssetImportResult Import(
         string sourcePath,
-        TextureImportSettings settings,
+        TextureImportSettings? requestedSettings,
         ProjectLayout layout,
         bool force
     )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
-        ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(layout);
-
-        string settingsHash = ContentHash.Sha256(JsonCodec.Encode(settings, humanReadable: false));
 
         AssetImportPipeline<TextureSidecar> import = AssetImportPipeline<TextureSidecar>.Begin(
             sourcePath,
@@ -49,6 +46,17 @@ internal static class TextureImporter
             layout,
             TextureSidecar.Store
         );
+        var settings =
+            requestedSettings
+            ?? (
+                import.Existing is { } previous
+                    ? previous.ImportSettings
+                        ?? throw new InvalidDataException(
+                            $"Missing importSettings in '{import.SidecarFilePath}'."
+                        )
+                    : new TextureImportSettings()
+            );
+        string settingsHash = ContentHash.Sha256(JsonCodec.Encode(settings, humanReadable: false));
 
         // Importer policy: a current-schema sidecar with a valid GUID, an existing artifact and matching
         // source/settings/importer data is reused without decoding.

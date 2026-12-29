@@ -9,32 +9,35 @@ namespace SilkEngine.Scenes;
 /// <summary>Pins the assets referenced by component fields and by the materials those components reference.</summary>
 internal static class AssetPinBinder
 {
-    private static readonly ConcurrentDictionary<Type, FieldInfo[]> s_assetRefFields = new();
+    private static readonly ConcurrentDictionary<Type, FieldInfo[]> s_assetHandleFields = new();
 
     /// <summary>Loads and pins every asset referenced by <paramref name="created"/>; pins are added to <paramref name="pins"/>.</summary>
-    internal static void Apply(List<GameObject> created, Dictionary<AssetGuid, AssetHandle<IAsset>> pins)
+    internal static void Apply(
+        List<GameObject> created,
+        Dictionary<AssetHandle, AssetHandle<IAsset>> pins
+    )
     {
         foreach (GameObject gameObject in created)
         {
             foreach (Component component in EnumerateComponents(gameObject))
             {
-                foreach (FieldInfo field in AssetRefFields(component.GetType()))
+                foreach (FieldInfo field in AssetHandleFields(component.GetType()))
                 {
                     if (
-                        field.GetValue(component) is not IAssetRef assetRef
-                        || !assetRef.AssetId.IsValid
+                        field.GetValue(component) is not AssetHandle assetHandle
+                        || !assetHandle.IsValid
                     )
                         continue;
 
-                    Type? expected = AssetRefAssetType(field.FieldType);
+                    Type? expected = HandleAssetType(field.FieldType);
 
-                    if (pins.TryGetValue(assetRef.AssetId, out AssetHandle<IAsset>? existing))
+                    if (pins.TryGetValue(assetHandle, out AssetHandle<IAsset>? existing))
                     {
                         EnsurePinType(existing, expected, component, field);
                         continue;
                     }
 
-                    AssetHandle<IAsset> pin = AssetSystemHost.LoadHandle(assetRef.AssetId);
+                    AssetHandle<IAsset> pin = AssetSystemHost.LoadHandle(assetHandle);
                     try
                     {
                         EnsurePinType(pin, expected, component, field);
@@ -45,7 +48,7 @@ internal static class AssetPinBinder
                         throw;
                     }
 
-                    pins.Add(assetRef.AssetId, pin);
+                    pins.Add(assetHandle, pin);
                     PinMaterialDependencies(pin, pins);
                 }
             }
@@ -56,27 +59,27 @@ internal static class AssetPinBinder
     // shader or texture shared by several materials is loaded and released once.
     private static void PinMaterialDependencies(
         AssetHandle<IAsset> pin,
-        Dictionary<AssetGuid, AssetHandle<IAsset>> pins
+        Dictionary<AssetHandle, AssetHandle<IAsset>> pins
     )
     {
         if (pin.Asset is not Material material)
             return;
 
-        PinDependency(material.Shader.AssetId, typeof(Shader), pins, material);
-        PinDependency(material.MainTexture.AssetId, typeof(Texture), pins, material);
+        PinDependency(material.Shader, typeof(Shader), pins, material);
+        PinDependency(material.MainTexture, typeof(Texture), pins, material);
     }
 
     private static void PinDependency(
-        AssetGuid assetId,
+        AssetHandle assetHandle,
         Type expected,
-        Dictionary<AssetGuid, AssetHandle<IAsset>> pins,
+        Dictionary<AssetHandle, AssetHandle<IAsset>> pins,
         Material owner
     )
     {
-        if (!assetId.IsValid)
+        if (!assetHandle.IsValid)
             return;
 
-        if (pins.TryGetValue(assetId, out AssetHandle<IAsset>? existing))
+        if (pins.TryGetValue(assetHandle, out AssetHandle<IAsset>? existing))
         {
             EnsureDependencyType(existing, expected, owner);
             return;
@@ -85,14 +88,14 @@ internal static class AssetPinBinder
         AssetHandle<IAsset> pin;
         try
         {
-            pin = AssetSystemHost.LoadHandle(assetId);
+            pin = AssetSystemHost.LoadHandle(assetHandle);
         }
         catch (AssetLoadException error)
         {
             throw new AssetLoadException(
                 error.Reason,
-                $"Material '{owner.Guid}' references a missing or unreadable {expected.Name} asset "
-                    + $"'{assetId}': {error.Message}",
+                $"Material '{owner.AssetHandle}' references a missing or unreadable {expected.Name} asset "
+                    + $"'{assetHandle}': {error.Message}",
                 error
             );
         }
@@ -107,7 +110,7 @@ internal static class AssetPinBinder
             throw;
         }
 
-        pins.Add(assetId, pin);
+        pins.Add(assetHandle, pin);
     }
 
     private static void EnsureDependencyType(
@@ -120,17 +123,17 @@ internal static class AssetPinBinder
             return;
 
         throw new InvalidDataException(
-            $"Material '{owner.Guid}' references asset '{pin.Guid}' as {expected.Name}, "
+            $"Material '{owner.AssetHandle}' references asset '{pin}' as {expected.Name}, "
                 + $"but it is a '{pin.Asset.GetType().Name}'."
         );
     }
 
-    // AssetRef<T> declares the asset type its field expects; other IAssetRef shapes carry no type to check.
-    private static Type? AssetRefAssetType(Type fieldType)
+    // AssetHandle<T> declares the asset type its field expects; the non-generic base carries no type to check.
+    private static Type? HandleAssetType(Type fieldType)
     {
         if (
             fieldType.IsGenericType
-            && fieldType.GetGenericTypeDefinition() == typeof(AssetRef<>)
+            && fieldType.GetGenericTypeDefinition() == typeof(AssetHandle<>)
         )
             return fieldType.GetGenericArguments()[0];
 
@@ -148,7 +151,7 @@ internal static class AssetPinBinder
             return;
 
         throw new InvalidDataException(
-            $"Asset {pin.Guid.Value} referenced by {component.GetType().Name}.{field.Name} "
+            $"Asset {pin} referenced by {component.GetType().Name}.{field.Name} "
                 + $"must be a '{expected.Name}'."
         );
     }
@@ -162,14 +165,14 @@ internal static class AssetPinBinder
             yield return components[i];
     }
 
-    private static FieldInfo[] AssetRefFields(Type type) =>
-        s_assetRefFields.GetOrAdd(
+    private static FieldInfo[] AssetHandleFields(Type type) =>
+        s_assetHandleFields.GetOrAdd(
             type,
             static componentType =>
                 componentType
                     .GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
                     .Where(static field =>
-                        typeof(IAssetRef).IsAssignableFrom(field.FieldType)
+                        typeof(AssetHandle).IsAssignableFrom(field.FieldType)
                     )
                     .ToArray()
         );

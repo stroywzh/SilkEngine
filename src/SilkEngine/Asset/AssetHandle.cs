@@ -3,41 +3,42 @@ using SilkEngine.Asset.Internal;
 
 namespace SilkEngine.Asset;
 
-/// <summary>Ownership ticket for one loaded asset: its identity plus exactly one reference.</summary>
-/// <remarks>Dispose releases the reference exactly once and may be called from any thread; the store's owner
-/// thread applies the change at its next commit. Do not touch the asset after its ticket was disposed.
-/// Two tickets for the same record are independent and never share their disposed state. The store owns each
-/// record's retention; the asset only reads its identity and lifetime from it. Caller tickets come from
-/// <see cref="AssetHandle{T}"/> and are released by the caller; a plain load creates no ticket.
-/// <see cref="AssetRetentionHandle"/> never escapes the engine.</remarks>
-public abstract class AssetHandle : IDisposable
+/// <summary>Identity of an asset carried at runtime; an owning handle also keeps that asset alive.</summary>
+/// <remarks>Handles compare by the asset they name. A non-owning handle is a value-like reference and disposing
+/// it does nothing. An owning ticket releases its reference exactly once; the store's owner thread applies the
+/// change at its next commit. Do not touch the asset after its ticket was disposed. Two tickets for the same
+/// record are independent and never share their disposed state. The store owns each record's retention; caller
+/// tickets come from <see cref="AssetHandle{T}"/>.</remarks>
+public abstract class AssetHandle : IDisposable, IEquatable<AssetHandle>
 {
     private int _disposed;
 
-    private bool _retention;
-
-    internal AssetHandle(AssetGuid guid, AssetLifetime lifetime, bool retention = false)
+    internal AssetHandle(AssetGuid id, AssetLifetime? lifetime, bool retention = false)
     {
-        Guid = guid;
+        Id = id;
         Lifetime = lifetime;
-        _disposed = 0;
-        _retention = retention;
+        Retention = retention;
     }
 
-    /// <summary>Identity of the asset this handle keeps alive.</summary>
-    public AssetGuid Guid { get; }
+    /// <summary>The invalid reference, which names no asset.</summary>
+    public static AssetHandle Invalid { get; } = new AssetIdentityHandle(AssetGuid.Invalid);
 
-    internal bool Retention => _retention;
+    internal AssetGuid Id { get; }
 
-    /// <summary>Reference counter this handle contributes to; owned by the asset record.</summary>
-    internal AssetLifetime Lifetime { get; }
+    internal bool Retention { get; }
 
-    /// <summary>True until <see cref="Dispose"/> released the reference.</summary>
-    public bool IsValid => Volatile.Read(ref _disposed) == 0;
+    /// <summary>Reference counter this handle contributes to, or <c>null</c> for a non-owning reference.</summary>
+    internal AssetLifetime? Lifetime { get; }
 
-    /// <summary>Releases this handle's reference exactly once; a second call is a no-op.</summary>
+    /// <summary>True when the handle names an asset and, for an owning ticket, has not been disposed.</summary>
+    public bool IsValid => Id.IsValid && Volatile.Read(ref _disposed) == 0;
+
+    /// <summary>Releases this handle's reference exactly once; non-owning references and repeated calls do nothing.</summary>
     public void Dispose()
     {
+        if (Lifetime is null)
+            return;
+
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
 
@@ -50,20 +51,40 @@ public abstract class AssetHandle : IDisposable
 
     /// <summary>Releases the one reference this handle contributed.</summary>
     protected abstract void ReleaseReference();
+
+    public bool Equals(AssetHandle? other) => other is not null && Id == other.Id;
+
+    public override bool Equals(object? obj) => obj is AssetHandle other && Equals(other);
+
+    public override int GetHashCode() => Id.GetHashCode();
+
+    public static bool operator ==(AssetHandle? left, AssetHandle? right) => Equals(left, right);
+
+    public static bool operator !=(AssetHandle? left, AssetHandle? right) => !Equals(left, right);
+
+    public override string ToString() => Id.ToString();
 }
 
-/// <summary>Strongly typed caller ticket for <typeparamref name="T"/>; holds one reference while valid.</summary>
+/// <summary>Strongly typed asset reference; an owning ticket also holds one reference while valid.</summary>
+/// <remarks>A non-owning reference resolves <see cref="Asset"/> from the current store and does not retain it.
+/// Use <see cref="Assets.LoadHandle{T}(string)"/> or <c>Clone</c> when an owning ticket is needed.</remarks>
 public sealed class AssetHandle<T> : AssetHandle
     where T : IAsset
 {
-    private T _asset;
+    private T? _asset;
 
     internal AssetHandle(AssetGuid guid, T asset, AssetLifetime lifetime)
         : base(guid, lifetime) => _asset = asset;
 
-    /// <summary>The loaded asset.</summary>
-    /// <exception cref="ObjectDisposedException">The handle was already disposed.</exception>
-    /// <exception cref="InvalidOperationException">The record no longer publishes this asset.</exception>
+    internal AssetHandle(AssetGuid id)
+        : base(id, lifetime: null) { }
+
+    /// <summary>The invalid reference, which names no asset.</summary>
+    public static new AssetHandle<T> Invalid { get; } = new(AssetGuid.Invalid);
+
+    /// <summary>The loaded asset referenced by this handle.</summary>
+    /// <exception cref="ObjectDisposedException">The owning ticket was already disposed or the reference is invalid.</exception>
+    /// <exception cref="InvalidOperationException">The asset is not currently loaded or the type does not match.</exception>
     public T Asset
     {
         get
@@ -71,8 +92,13 @@ public sealed class AssetHandle<T> : AssetHandle
             if (!IsValid)
                 throw new ObjectDisposedException(nameof(AssetHandle<T>));
 
-            return _asset
-                ?? throw new InvalidOperationException($"Asset {Guid} is no longer available.");
+            if (_asset is not null)
+                return _asset;
+
+            if (AssetSystemHost.TryGet(Id, out T asset))
+                return asset;
+
+            throw new InvalidOperationException($"Asset {Id} is not loaded.");
         }
     }
 
@@ -82,18 +108,27 @@ public sealed class AssetHandle<T> : AssetHandle
     /// </summary>
     public static AssetHandle<T> Clone(AssetHandle<T> handle)
     {
+        ArgumentNullException.ThrowIfNull(handle);
+
         if (!handle.IsValid)
             throw new ObjectDisposedException(nameof(AssetHandle<T>));
 
-        AssetSystemHost.AcquireHandleRef(handle.Guid, handle.Lifetime);
-        return new AssetHandle<T>(handle.Guid, handle._asset, handle.Lifetime);
+        if (handle.Lifetime is not { } lifetime)
+        {
+            throw new InvalidOperationException(
+                "A non-owning asset reference cannot be cloned; load the asset to obtain a ticket."
+            );
+        }
+
+        AssetSystemHost.AcquireHandleRef(handle.Id, lifetime);
+        return new AssetHandle<T>(handle.Id, handle._asset!, lifetime);
     }
 
     /// <inheritdoc />
     protected override void OnReleased() => _asset = default!;
 
     /// <inheritdoc />
-    protected override void ReleaseReference() => AssetSystemHost.ReleaseHandle(Guid, Lifetime);
+    protected override void ReleaseReference() => AssetSystemHost.ReleaseHandle(Id, Lifetime!);
 }
 
 /// <summary>Store-owned retention handle: keeps a record alive without publishing the asset.</summary>
@@ -105,7 +140,17 @@ internal sealed class AssetRetentionHandle : AssetHandle
         : base(guid, lifetime, true) { }
 
     /// <inheritdoc />
-    protected override void ReleaseReference() => AssetSystemHost.ReleaseRetention(Guid, Lifetime);
+    protected override void ReleaseReference() => AssetSystemHost.ReleaseRetention(Id, Lifetime!);
+}
+
+/// <summary>Non-owning identity reference shared by asset notifications and runtime lookups.</summary>
+internal sealed class AssetIdentityHandle : AssetHandle
+{
+    internal AssetIdentityHandle(AssetGuid id)
+        : base(id, lifetime: null) { }
+
+    /// <inheritdoc />
+    protected override void ReleaseReference() { }
 }
 
 public static class AssetHandleExtension

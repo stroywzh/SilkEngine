@@ -54,7 +54,7 @@ public sealed class UnlitMeshProgramTests
         }
     }
 
-    private sealed class TestMeshBinding : IMeshBinding
+    private sealed class TestMeshBinding : IMeshResource
     {
         public BufferHandle VertexBuffer => new(1);
         public BufferHandle IndexBuffer => new(2);

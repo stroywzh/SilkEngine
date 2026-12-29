@@ -44,6 +44,10 @@ public sealed class PassConfigurationBuilder
     public void Read(GraphResourceKey key, GraphResourceDescription expected) =>
         RequireGraph().Read(_passId, _orderIndex, key, expected);
 
+    /// <summary>Declares a read of the latest earlier color output and returns its resource key.</summary>
+    public GraphResourceKey ReadLatestColor() =>
+        RequireGraph().ReadLatestColor(_passId, _orderIndex);
+
     /// <summary>Declares that this pass writes the resource, initializing it with the load action.</summary>
     public void Write(GraphResourceKey key, GraphLoadAction loadAction = GraphLoadAction.DontCare) =>
         RequireGraph().Write(_passId, _orderIndex, key, loadAction);
